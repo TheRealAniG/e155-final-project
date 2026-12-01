@@ -21,8 +21,13 @@ module fpga_top #(
     logic signed [10:0] demo_x, demo_y, received_x, received_y;
     logic signed [9:0] demo_cos, demo_sin, received_cos, received_sin;
     logic pose_valid, spi_active;
-    // Ani's sender ignores receive bytes. Status/readback is not implemented.
-    assign spi_miso = 1'b0;
+    wire command_valid;
+    wire [7:0] command_code, payload_data, payload_address;
+    wire [15:0] command_seq, command_length, command_crc;
+    wire command_reject, command_complete, uploaded_map_ready;
+    wire [7:0] command_error, map_state, last_map_cmd, uploaded_map_id, uploaded_tile;
+    wire [15:0] last_map_seq, next_offset, map_crc;
+    wire [719:0] uploaded_metadata;
     logic [23:0] rgb;
     logic [3:0] hsync_q, vsync_q;
     logic clk_pix;
@@ -90,12 +95,31 @@ module fpga_top #(
         end
     end
 
-    spi_pose_receiver i_SPI_POSE (
+    spi_game_receiver i_SPI_POSE (
         .clk(clk_pix), .reset_n(reset_pix_n),
         .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_cs_n(spi_cs_n),
         .pose_valid(pose_valid), .packet_error(),
         .pose_x(received_x), .pose_y(received_y),
-        .pose_cos(received_cos), .pose_sin(received_sin)
+        .pose_cos(received_cos), .pose_sin(received_sin), .spi_miso(spi_miso),
+        .command_valid(command_valid), .command_code(command_code),
+        .command_seq(command_seq), .command_length(command_length), .command_crc(command_crc),
+        .payload_address(payload_address), .payload_data(payload_data),
+        .command_reject(command_reject), .command_complete(command_complete), .command_error(command_error),
+        .map_state(map_state), .last_map_cmd(last_map_cmd), .map_error(8'd0), .map_id(uploaded_map_id),
+        .last_map_seq(last_map_seq), .next_offset(next_offset), .received_count(next_offset), .map_crc(map_crc)
+    );
+    // Storage milestone: uploaded 8x8 map and metadata are staged/verified here.
+    // The legacy 16x16 scene remains on screen until the renderer migration.
+    map_upload_controller i_MAP_UPLOAD (
+        .clk(clk_pix), .reset_n(reset_pix_n), .vblank_tick(vblank_tick),
+        .command_valid(command_valid), .command_code(command_code), .command_seq(command_seq),
+        .command_length(command_length), .command_crc(command_crc),
+        .payload_address(payload_address), .payload_data(payload_data),
+        .command_reject(command_reject), .command_complete(command_complete), .command_error(command_error),
+        .map_state(map_state), .last_map_cmd(last_map_cmd), .map_id(uploaded_map_id),
+        .last_map_seq(last_map_seq), .next_offset(next_offset), .map_crc(map_crc),
+        .map_ready(uploaded_map_ready), .map_metadata(uploaded_metadata),
+        .display_address(13'd0), .display_data(uploaded_tile)
     );
     frame_pose i_FRAME_POSE (
         .clk(clk_pix), .reset_n(reset_pix_n), .vblank_tick(vblank_tick),
