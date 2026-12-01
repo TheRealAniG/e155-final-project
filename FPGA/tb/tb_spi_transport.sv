@@ -33,17 +33,17 @@ module tb_spi_transport;
         end
         return c;
     endfunction
-    task automatic build(input logic [7:0] cmd, input int seq, len, version = 1);
+    task automatic build(input logic [7:0] cmd, input int seq, len);
         for (int i = 0; i < 160; i++) message[i] = 0;
-        message[0] = 8'ha6; message[1] = 8'(version); message[2] = cmd;
-        message[3] = 8'(seq >> 8); message[4] = 8'(seq);
-        message[5] = 8'(len >> 8); message[6] = 8'(len);
+        message[0] = 8'ha6; message[1] = cmd;
+        message[2] = 8'(seq >> 8); message[3] = 8'(seq);
+        message[4] = 8'(len >> 8); message[5] = 8'(len);
     endtask
     task automatic seal(input int len);
         logic [15:0] c;
         c = 16'hffff;
-        for (int i = 0; i < 7 + len; i++) c = crc_byte(c, message[i]);
-        message[7+len] = c[15:8]; message[8+len] = c[7:0];
+        for (int i = 0; i < 6 + len; i++) c = crc_byte(c, message[i]);
+        message[6+len] = c[15:8]; message[7+len] = c[7:0];
     endtask
     task automatic begin_transfer;
         #73; spi_cs_n = 0; #1000;
@@ -120,54 +120,50 @@ module tb_spi_transport;
         if (reply[2] !== 2 || reply[9] !== 9 || {reply[6],reply[7]} !== 4800)
             $fatal(1, "Next poll did not refresh status");
 
-        // Frozen COMMIT regression vector A6 01 12 00 02 00 00 FE FD.
+        // Frozen COMMIT regression vector A6 12 00 02 00 00 4C 60.
         build(8'h12,2,0); seal(0);
-        if ({message[7],message[8]} !== 16'hfefd) $fatal(1, "Commit regression vector");
-        send(9);
+        if ({message[6],message[7]} !== 16'h4c60) $fatal(1, "Commit regression vector");
+        send(8);
         if (commands != 1 || command_seq != 2 || command_code != 8'h12 || command_length != 0)
             $fatal(1, "Valid commit transport event");
         expect_error(0);
 
-        build(8'h11,2,131); message[9] = 128; seal(131);
-        if ({message[138],message[139]} !== 16'hdbee) $fatal(1, "Chunk regression vector");
-        send(140);
+        build(8'h11,2,131); message[8] = 128; seal(131);
+        if ({message[137],message[138]} !== 16'hc4f9) $fatal(1, "Chunk regression vector");
+        send(139);
         if (commands != 2) $fatal(1, "Max chunk rejected");
         expect_payload(0,0); expect_payload(1,0); expect_payload(2,128); expect_payload(130,0);
         // Test every payload byte; no stale tail, including high-bit values.
         build(8'h11,3,131);
-        for (int i = 0; i < 131; i++) message[7+i] = 8'(i ^ 8'hd3);
-        message[9] = 128; seal(131); send(140);
+        for (int i = 0; i < 131; i++) message[6+i] = 8'(i ^ 8'hd3);
+        message[8] = 128; seal(131); send(139);
         if (commands != 3) $fatal(1, "Pattern chunk rejected");
         for (int i = 0; i < 131; i++) expect_payload(i, i == 2 ? 128 : i ^ 8'hd3);
         // A7 must not overwrite command payload.
         status(); expect_payload(130,130 ^ 8'hd3);
-        build(8'h10,4,90); message[12] = 8; seal(90); send(99);
-        build(8'h20,5,48); seal(48); send(57);
+        build(8'h10,4,90); message[11] = 8; seal(90); send(98);
+        build(8'h20,5,48); seal(48); send(56);
         if (commands != 5) $fatal(1, "Begin/display transport validation");
 
-        // Version-value rejection intentionally disabled; byte still has CRC
-        // coverage and occupies the same header position as before.
-        build(8'h12,6,0,2); seal(0); send(9); expect_error(0);
-        if (commands != 6) $fatal(1, "Version byte should be ignored");
         old_count = commands;
-        build(8'h12,6,0); seal(0); message[8] ^= 1; send(9); expect_error(1);
-        build(8'h99,6,0); seal(0); send(9); expect_error(3);
-        build(8'h12,6,1); seal(1); send(10); expect_error(6);
-        build(8'h20,6,47); seal(47); send(56); expect_error(6);
-        build(8'h11,6,4); message[9] = 0; seal(4); send(13); expect_error(6);
-        build(8'h11,6,4); message[9] = 2; seal(4); send(13); expect_error(6);
-        build(8'h10,6,26); message[12] = 1; seal(26); send(35); expect_error(6);
-        build(8'h11,6,132); seal(132); send(141); expect_error(6);
-        build(8'h11,6,131); message[9] = 128; seal(131);
-        send(139); expect_error(10);
-        send(140,1); expect_error(10);
-        send(141); expect_error(6);
+        build(8'h12,6,0); seal(0); message[7] ^= 1; send(8); expect_error(1);
+        build(8'h99,6,0); seal(0); send(8); expect_error(3);
+        build(8'h12,6,1); seal(1); send(9); expect_error(6);
+        build(8'h20,6,47); seal(47); send(55); expect_error(6);
+        build(8'h11,6,4); message[8] = 0; seal(4); send(12); expect_error(6);
+        build(8'h11,6,4); message[8] = 2; seal(4); send(12); expect_error(6);
+        build(8'h10,6,26); message[11] = 1; seal(26); send(34); expect_error(6);
+        build(8'h11,6,132); seal(132); send(140); expect_error(6);
+        build(8'h11,6,131); message[8] = 128; seal(131);
+        send(138); expect_error(10);
+        send(139,1); expect_error(10);
+        send(140); expect_error(6);
         build(8'h12,6,0); seal(0); send(3); expect_error(10);
         if (commands != old_count) $fatal(1, "Invalid command escaped validation");
 
         // Until a controller exists, its rejection must not synthesize a map ACK.
         reject_commands = 1;
-        build(8'h12,7,0); seal(0); send(9); expect_error(3);
+        build(8'h12,7,0); seal(0); send(8); expect_error(3);
         reject_commands = 0;
         // Valid A5 fixed vector must still decode amid A6/A7 traffic.
         message[0]=8'ha5; message[1]=0; message[2]=8'h60; message[3]=0; message[4]=8'h60;

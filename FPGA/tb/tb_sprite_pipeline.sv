@@ -25,7 +25,7 @@ module tb_sprite_pipeline;
     always #5 clk = ~clk;
     race_scene #(.BITMAP("../../assets/car.mem"), .PALETTE("../../assets/car_palette.mem")) dut
         (.clk_pix(clk), .visible(visible), .sx(sx), .sy(sy),
-         .car_center_x(cx), .car_center_y(cy), .cos_q8(c), .sin_q8(s), .rgb(rgb));
+         .car_center_x(cx), .car_center_y(cy), .cos_q8(c), .sin_q8(s), .reset_n(1'b1), .uploaded_metadata_load(1'b0), .uploaded_overlay_ready(), .uploaded_mode(1'b0), .uploaded_blank(1'b0), .uploaded_tile(8'd0), .uploaded_metadata(720'd0), .uploaded_address(), .rgb(rgb));
     checkpoint_arches arches (.sx(sx), .sy(sy), .opaque(arch_opaque), .rgb(arch_rgb));
     initial begin
         $readmemh("../../assets/car.mem", bitmap);

@@ -4,7 +4,8 @@ module fpga_top #(
     parameter int RGB_BITS = 4,
     parameter BITMAP = "../assets/car.mem",
     parameter PALETTE = "../assets/car_palette.mem",
-    parameter MAP_FILE = "../assets/maps/rectangle.mem"
+    parameter MAP_FILE = "../assets/maps/rectangle.mem",
+    parameter UPLOAD_PALETTE = "../assets/maps/palette_v1.mem"
 ) (
     input  logic reset_n, clk_12m,
     input  logic spi_sck, spi_mosi, spi_cs_n,
@@ -28,9 +29,25 @@ module fpga_top #(
     wire [7:0] command_error, map_state, last_map_cmd, uploaded_map_id, uploaded_tile;
     wire [15:0] last_map_seq, next_offset, map_crc;
     wire [719:0] uploaded_metadata;
+    logic clk_pix;
+    wire [12:0] uploaded_address;
+    wire uploaded_overlay_ready;
+    logic uploaded_mode, uploaded_blank;
+    wire [719:0] display_metadata = uploaded_metadata;
+    // Backend changes metadata only when blanking a new upload at vblank.
+    // Before the first upload, preserve the legacy A5 demo. Thereafter,
+    // invalid/loading maps stay black; no duplicate metadata bank is needed.
+    always_ff @(posedge clk_pix or negedge reset_pix_n) begin
+        if (!reset_pix_n) begin
+            uploaded_mode <= 0; uploaded_blank <= 0;
+        end else if (vblank_tick) begin
+            if (map_state == 1 || map_state == 2 || map_state == 3) uploaded_mode <= 1;
+            if (uploaded_mode || map_state != 0)
+                uploaded_blank <= !(uploaded_map_ready && uploaded_overlay_ready);
+        end
+    end
     logic [23:0] rgb;
     logic [3:0] hsync_q, vsync_q;
-    logic clk_pix;
     logic pll_locked;
     assign pll_lock_debug = pll_locked;
 
@@ -108,8 +125,7 @@ module fpga_top #(
         .map_state(map_state), .last_map_cmd(last_map_cmd), .map_error(8'd0), .map_id(uploaded_map_id),
         .last_map_seq(last_map_seq), .next_offset(next_offset), .received_count(next_offset), .map_crc(map_crc)
     );
-    // Storage milestone: uploaded 8x8 map and metadata are staged/verified here.
-    // The legacy 16x16 scene remains on screen until the renderer migration.
+    // Map RAM read port is shared between CRC verification and raster lookup.
     map_upload_controller i_MAP_UPLOAD (
         .clk(clk_pix), .reset_n(reset_pix_n), .vblank_tick(vblank_tick),
         .command_valid(command_valid), .command_code(command_code), .command_seq(command_seq),
@@ -119,13 +135,16 @@ module fpga_top #(
         .map_state(map_state), .last_map_cmd(last_map_cmd), .map_id(uploaded_map_id),
         .last_map_seq(last_map_seq), .next_offset(next_offset), .map_crc(map_crc),
         .map_ready(uploaded_map_ready), .map_metadata(uploaded_metadata),
-        .display_address(13'd0), .display_data(uploaded_tile)
+        .display_address(uploaded_address), .display_data(uploaded_tile)
     );
     frame_pose i_FRAME_POSE (
-        .clk(clk_pix), .reset_n(reset_pix_n), .vblank_tick(vblank_tick),
-        .pose_valid(pose_valid), .pose_x(received_x), .pose_y(received_y),
+        .clk(clk_pix), .reset_n(reset_pix_n && !uploaded_blank), .vblank_tick(vblank_tick),
+        .pose_valid(pose_valid && map_state != 1 && map_state != 3), .pose_x(received_x), .pose_y(received_y),
         .pose_cos(received_cos), .pose_sin(received_sin),
-        .demo_x(demo_x), .demo_y(demo_y), .demo_cos(demo_cos), .demo_sin(demo_sin),
+        .demo_x(uploaded_mode ? 11'($signed(display_metadata[671:656])) : demo_x),
+        .demo_y(uploaded_mode ? 11'($signed(display_metadata[655:640])) : demo_y),
+        .demo_cos(uploaded_mode ? $signed(display_metadata[633:624]) : demo_cos),
+        .demo_sin(uploaded_mode ? $signed(display_metadata[617:608]) : demo_sin),
         .spi_active(spi_active), .car_x(car_center_x), .car_y(car_center_y),
         .car_cos(cos_q8), .car_sin(sin_q8)
     );
@@ -134,7 +153,7 @@ module fpga_top #(
     race_scene #(
         .BITMAP(BITMAP),
         .PALETTE(PALETTE),
-        .MAP_FILE(MAP_FILE)
+        .MAP_FILE(MAP_FILE), .UPLOAD_SUPPORT(1), .UPLOAD_PALETTE(UPLOAD_PALETTE)
     ) i_RACE_SCENE (
         .clk_pix(clk_pix),
         .visible(visible),
@@ -144,6 +163,11 @@ module fpga_top #(
         .car_center_y(car_center_y),
         .cos_q8(cos_q8),
         .sin_q8(sin_q8),
+        .uploaded_mode(uploaded_mode), .uploaded_blank(uploaded_blank),
+        .reset_n(reset_pix_n), .uploaded_metadata_load(command_complete && last_map_cmd == 8'h10),
+        .uploaded_overlay_ready(uploaded_overlay_ready),
+        .uploaded_tile(uploaded_tile), .uploaded_metadata(display_metadata),
+        .uploaded_address(uploaded_address),
         .rgb(rgb)
     );
 

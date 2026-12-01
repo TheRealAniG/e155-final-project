@@ -24,15 +24,34 @@ module map_upload_controller (
 );
     typedef enum logic [3:0] {WAIT_COMMAND, READ_WAIT, READ_CAPTURE,
         SELECT_GATE, CHECK_GATE, VALIDATE_BEGIN, VALIDATE_DATA,
-        VERIFY_WAIT, VERIFY_CAPTURE, WAIT_COMMIT} state_t;
-    typedef enum logic [2:0] {BEGIN_BYTES, DATA_HEADER, DATA_BYTES, SAVE_REPLAY, CHECK_REPLAY} read_kind_t;
+        VERIFY_WAIT, VERIFY_CAPTURE, WAIT_COMMIT, WAIT_BEGIN_BLANK} state_t;
+    typedef enum logic [2:0] {BEGIN_BYTES, DATA_HEADER, DATA_BYTES, SAVE_REPLAY, CHECK_REPLAY, INSTALL_BEGIN} read_kind_t;
     state_t state;
     read_kind_t read_kind;
     logic [7:0] op_code, read_index, op_count;
     logic [15:0] op_seq, op_length, op_crc, op_offset;
-    logic [719:0] candidate_metadata;
+    // Packet RAM remains the candidate bank until BEGIN is acknowledged.
+    logic [143:0] candidate_header, active_header;
+    logic [31:0] active_gates [0:8];
+    logic [2:0] gate_byte;
     logic [3:0] gate_index;
     logic [63:0] candidate_gate;
+    wire [63:0] received_gate = {candidate_gate[55:0], payload_data};
+    wire [31:0] packed_gate = {received_gate[56], received_gate[55],
+        received_gate[41:32], received_gate[25:16], received_gate[9:0]};
+    always_comb begin
+        map_metadata = 0;
+        map_metadata[719:576] = active_header;
+        for (integer g = 0; g < 9; g = g + 1) begin
+            if (active_header[127:120] == 80 && (g == 0 || g <= active_header[103:96]))
+                map_metadata[575-g*64 -: 64] = {
+                    7'b0, active_gates[g][31],
+                    (active_gates[g][30] ? 8'hff : 8'h01),
+                    6'b0, active_gates[g][29:20],
+                    6'b0, active_gates[g][19:10],
+                    6'b0, active_gates[g][9:0]};
+        end
+    end
     logic header_valid_q, gate_valid_q;
     logic ack_valid, replay_mismatch;
     logic [15:0] last_length, last_crc;
@@ -43,14 +62,14 @@ module map_upload_controller (
     logic ram_write;
     logic [15:0] running_crc, verify_crc, crc_input, crc_next;
     logic [7:0] crc_data;
-    wire signed [15:0] spawn_x = candidate_metadata[671:656];
-    wire signed [15:0] spawn_y = candidate_metadata[655:640];
-    wire signed [15:0] spawn_cos = candidate_metadata[639:624];
-    wire signed [15:0] spawn_sin = candidate_metadata[623:608];
-    wire header_valid = candidate_metadata[703:696] == 80 &&
-        candidate_metadata[695:688] == 60 && candidate_metadata[687:680] == 8 &&
-        candidate_metadata[679:672] <= 8 && candidate_metadata[607:592] == 4800 &&
-        op_length == 16'd26 + {5'b0,candidate_metadata[679:672],3'b0} &&
+    wire signed [15:0] spawn_x = candidate_header[95:80];
+    wire signed [15:0] spawn_y = candidate_header[79:64];
+    wire signed [15:0] spawn_cos = candidate_header[63:48];
+    wire signed [15:0] spawn_sin = candidate_header[47:32];
+    wire header_valid = candidate_header[127:120] == 80 &&
+        candidate_header[119:112] == 60 && candidate_header[111:104] == 8 &&
+        candidate_header[103:96] <= 8 && candidate_header[31:16] == 4800 &&
+        op_length == 16'd26 + {5'b0,candidate_header[103:96],3'b0} &&
         spawn_x >= 0 && spawn_x < 640 && spawn_y >= 0 && spawn_y < 480 &&
         spawn_cos >= -16'sd256 && spawn_cos <= 256 &&
         spawn_sin >= -16'sd256 && spawn_sin <= 256;
@@ -91,7 +110,7 @@ module map_upload_controller (
         if (!reset_n) begin
             state <= WAIT_COMMAND; read_kind <= BEGIN_BYTES; read_index <= 0;
             op_code <= 0; op_seq <= 0; op_length <= 0; op_crc <= 0; op_count <= 0; op_offset <= 0;
-            candidate_metadata <= 0; map_metadata <= 0; gate_index <= 0;
+            candidate_header <= 0; active_header <= 0; gate_index <= 0; gate_byte <= 0;
             candidate_gate <= 0; header_valid_q <= 0; gate_valid_q <= 0;
             ack_valid <= 0; replay_mismatch <= 0; last_length <= 0; last_crc <= 0;
             map_state <= 0; last_map_cmd <= 0; last_map_seq <= 0; map_id <= 0;
@@ -122,7 +141,7 @@ module map_upload_controller (
                         8'h10: begin
                             if (command_length < 26 || command_length > 90) reject(6);
                             else begin
-                                candidate_metadata <= 0; gate_index <= 0;
+                                candidate_header <= 0; candidate_gate <= 0; gate_index <= 0; gate_byte <= 0;
                                 read_kind <= BEGIN_BYTES; state <= READ_WAIT;
                             end
                         end
@@ -136,7 +155,9 @@ module map_upload_controller (
                             if (command_length != 0) reject(6);
                             else begin
                                 map_state <= 0; next_offset <= 0; map_crc <= 0;
-                                map_metadata <= 0; running_crc <= 16'hffff;
+                                // Keep old metadata stable until the renderer
+                                // blanks. map_state invalidates it for new use.
+                                running_crc <= 16'hffff;
                                 // op registers latch on this edge; ACK next edge.
                                 state <= WAIT_COMMIT;
                             end
@@ -147,8 +168,27 @@ module map_upload_controller (
                 READ_WAIT: state <= READ_CAPTURE;
                 READ_CAPTURE: case (read_kind)
                     BEGIN_BYTES: begin
-                        candidate_metadata[719 - read_index*8 -: 8] <= payload_data;
-                        if ({8'b0,read_index} + 16'd1 == op_length) state <= SELECT_GATE;
+                        read_index <= read_index + 1'b1;
+                        if (read_index < 18) begin
+                            candidate_header <= {candidate_header[135:0], payload_data};
+                            state <= READ_WAIT;
+                        end else begin
+                            candidate_gate <= received_gate;
+                            if (gate_byte == 7) begin gate_byte <= 0; state <= SELECT_GATE; end
+                            else begin gate_byte <= gate_byte + 1'b1; state <= READ_WAIT; end
+                        end
+                    end
+                    INSTALL_BEGIN: begin
+                        if (read_index < 18)
+                            active_header <= {active_header[135:0], payload_data};
+                        else begin
+                            candidate_gate <= received_gate;
+                            if (gate_byte == 7) begin
+                                active_gates[gate_index] <= packed_gate;
+                                gate_index <= gate_index + 1'b1; gate_byte <= 0;
+                            end else gate_byte <= gate_byte + 1'b1;
+                        end
+                        if ({8'b0,read_index} + 16'd1 == op_length) acknowledge();
                         else begin read_index <= read_index + 1'b1; state <= READ_WAIT; end
                     end
                     DATA_HEADER: begin
@@ -170,7 +210,10 @@ module map_upload_controller (
                         end else begin read_index <= read_index + 1'b1; state <= READ_WAIT; end
                     end
                     SAVE_REPLAY: begin
-                        if ({8'b0,read_index} + 16'd1 == op_length) acknowledge();
+                        if ({8'b0,read_index} + 16'd1 == op_length) begin
+                            if (op_code == 8'h10) state <= WAIT_BEGIN_BLANK;
+                            else acknowledge();
+                        end
                         else begin read_index <= read_index + 1'b1; state <= READ_WAIT; end
                     end
                     CHECK_REPLAY: begin
@@ -185,7 +228,6 @@ module map_upload_controller (
                 // Break the formerly critical mux -> comparisons -> state/
                 // register-enable path into three independent clock stages.
                 SELECT_GATE: begin
-                    candidate_gate <= candidate_metadata[575 - gate_index*64 -: 64];
                     header_valid_q <= header_valid;
                     state <= CHECK_GATE;
                 end
@@ -195,12 +237,11 @@ module map_upload_controller (
                 end
                 VALIDATE_BEGIN: begin
                     if (!header_valid_q || !gate_valid_q) reject(8);
-                    else if (gate_index == candidate_metadata[679:672]) begin
-                        map_metadata <= candidate_metadata;
-                        map_id <= candidate_metadata[719:712];
+                    else if (gate_index == candidate_header[103:96]) begin
+                        map_id <= candidate_header[143:136];
                         map_state <= 1; next_offset <= 0; map_crc <= 0; running_crc <= 16'hffff;
                         read_index <= 0; read_kind <= SAVE_REPLAY; state <= READ_WAIT;
-                    end else begin gate_index <= gate_index + 1'b1; state <= SELECT_GATE; end
+                    end else begin gate_index <= gate_index + 1'b1; state <= READ_WAIT; end
                 end
                 VALIDATE_DATA: begin
                     if (op_count == 0 || op_count > 128 || op_length != {8'b0,op_count} + 16'd3) reject(6);
@@ -220,6 +261,14 @@ module map_upload_controller (
                 WAIT_COMMIT: begin
                     if (op_code == 8'h13) acknowledge();
                     else if (vblank_tick) begin map_state <= 2; acknowledge(); end
+                end
+                // A new map must not overwrite the displayed RAM before the
+                // renderer has blanked at a frame boundary. ACK permits DATA.
+                WAIT_BEGIN_BLANK: if (vblank_tick) begin
+                    // Install only after the renderer blanks. The packet RAM
+                    // cannot be reused by the sender until this BEGIN ACK.
+                    read_index <= 0; gate_index <= 0; gate_byte <= 0;
+                    candidate_gate <= 0; read_kind <= INSTALL_BEGIN; state <= READ_WAIT;
                 end
                 default: state <= WAIT_COMMAND;
             endcase
