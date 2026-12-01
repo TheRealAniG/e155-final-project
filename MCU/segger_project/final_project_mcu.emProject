@@ -60,13 +60,25 @@
     </folder>
     <folder Name="Source Files">
       <configuration Name="Common" filter="c;cpp;cxx;cc;h;s;asm;inc" />
-      <file file_name="../src/InputProcessing.c" />
-      <file file_name="../src/InputProcessing.h" />
-      <file file_name="../src/main.c" />
-      <file file_name="../src/main.h" />
+      <configuration Name="Debug" build_exclude_from_build="No" />
+      <file file_name="../src/InputProcessing.c">
+        <configuration Name="Debug" build_exclude_from_build="No" />
+      </file>
+      <file file_name="../src/InputProcessing.h">
+        <configuration Name="Debug" build_exclude_from_build="No" />
+      </file>
+      <file file_name="../src/main.c">
+        <configuration Name="Debug" build_exclude_from_build="No" />
+      </file>
+      <file file_name="../src/main.h">
+        <configuration Name="Debug" build_exclude_from_build="No" />
+      </file>
+      <file file_name="../src/RaceMap.h" />
       <file file_name="../src/STM32L432KC.h" />
       <file file_name="../src/STM32L432KC_ADC.c" />
-      <file file_name="../src/STM32L432KC_ADC.h" />
+      <file file_name="../src/STM32L432KC_ADC.h">
+        <configuration Name="Debug" build_exclude_from_build="No" />
+      </file>
       <file file_name="../src/STM32L432KC_DMA.c" />
       <file file_name="../src/STM32L432KC_DMA.h" />
       <file file_name="../src/STM32L432KC_FLASH.c" />
@@ -79,6 +91,7 @@
       <file file_name="../src/STM32L432KC_SPI.h" />
       <file file_name="../src/STM32L432KC_TIM.c" />
       <file file_name="../src/STM32L432KC_TIM.h" />
+      <file file_name="../src/TestMap.c" />
       <file file_name="../src/VehiclePhysics.c" />
       <file file_name="../src/VehiclePhysics.h" />
     </folder>

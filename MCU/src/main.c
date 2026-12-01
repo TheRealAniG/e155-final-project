@@ -3,11 +3,13 @@
 #include "InputProcessing.h"
 #include "VehiclePhysics.h"
 #include <math.h>
+#include "RaceMap.h"
 
 
 #define BRAKE_PIN PA10
 #define PHYSICS_DT 0.001f
 #define PI 3.14159265f
+
 
 
 // Redirect printf output to debug terminal
@@ -19,6 +21,12 @@ int _write(int file, char *ptr, int len) {
 }
 
 int main(void) {
+
+    volatile uint8_t corner_tile = test_map.tiles[0];
+    volatile uint8_t asphalt_tile = test_map.tiles[81];
+    volatile uint8_t gravel_tile = test_map.tiles[649];
+    volatile uint8_t final_tile = test_map.tiles[MAP_TILE_COUNT - 1];
+
     // Configure system clock
     configureFlash();
     configureClock();
