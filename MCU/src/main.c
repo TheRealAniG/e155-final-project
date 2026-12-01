@@ -4,6 +4,8 @@
 #include "VehiclePhysics.h"
 #include <math.h>
 #include "RaceMap.h"
+#include <string.h>
+#include "FpgaLink.h"
 
 
 #define BRAKE_PIN PA10
@@ -22,10 +24,22 @@ int _write(int file, char *ptr, int len) {
 
 int main(void) {
 
-    volatile uint8_t corner_tile = test_map.tiles[0];
-    volatile uint8_t asphalt_tile = test_map.tiles[81];
-    volatile uint8_t gravel_tile = test_map.tiles[649];
-    volatile uint8_t final_tile = test_map.tiles[MAP_TILE_COUNT - 1];
+    static const uint8_t zero_tiles[FPGA_MAP_CHUNK_MAX] = {0};
+    static uint8_t packet[FPGA_MAP_PACKET_MAX];
+
+    static const uint8_t expected[139] = {
+        0xA6, 0x11, 0x00, 0x02, 0x00, 0x83, 0x00, 0x00, 0x80,
+        [137] = 0xC4,
+        [138] = 0xF9
+    };
+
+    volatile size_t packet_length = fpgaBuildMapDataPacket(
+        packet, sizeof(packet), 2, 0, zero_tiles, sizeof(zero_tiles)
+    );
+
+    volatile int packet_ok =
+        packet_length == sizeof(expected) &&
+        memcmp(packet, expected, sizeof(expected)) == 0;
 
     // Configure system clock
     configureFlash();
