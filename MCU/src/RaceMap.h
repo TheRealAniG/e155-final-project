@@ -2,7 +2,7 @@
 // Anirudh Gupta
 // anirgupta@hmc.edu
 // 11/30/26
-// Header file for race map dimensions, terrain types, and gate definitions
+// Map dimensions, terrain types, and race gate definitions.
 
 #ifndef RACE_MAP_H
 #define RACE_MAP_H
@@ -23,7 +23,6 @@ typedef enum {
     TERRAIN_WALL = 3
 } TerrainType;
 
-// The axis identifies which coordinate stays fixed along the gate.
 #define GATE_CONSTANT_X  0  // Vertical gate, span along Y
 #define GATE_CONSTANT_Y  1  // Horizontal gate, span along X
 

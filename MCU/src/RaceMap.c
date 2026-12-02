@@ -1,8 +1,8 @@
-// TestMap.c
+// RaceMap.c
 // Anirudh Gupta
 // anirgupta@hmc.edu
-// 11/30/26
-// Source file for the test map used during MCU and FPGA integration
+// 12/02/26
+// Test map data for MCU and FPGA integration.
 
 #include "RaceMap.h"
 
@@ -24,12 +24,12 @@
 // Top and bottom border rows contain 80 wall tiles each.
 #define WALL_ROW REPEAT_64(WALL), REPEAT_16(WALL)
 
-// 1 wall + 78 asphalt + 1 wall
+// 1 wall + 78 asphalt + 1 wall.
 #define TRACK_ROW \
     WALL, REPEAT_64(ASPHALT), REPEAT_8(ASPHALT), \
     REPEAT_4(ASPHALT), REPEAT_2(ASPHALT), WALL
 
-// 1 wall + 8 asphalt + 8 gravel + 62 asphalt + 1 wall
+// 1 wall + 8 asphalt + 8 gravel + 62 asphalt + 1 wall.
 #define GRAVEL_ROW \
     WALL, REPEAT_8(ASPHALT), REPEAT_8(GRAVEL), \
     REPEAT_32(ASPHALT), REPEAT_16(ASPHALT), REPEAT_8(ASPHALT), \
