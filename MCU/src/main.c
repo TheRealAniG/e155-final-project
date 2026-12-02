@@ -1,114 +1,180 @@
-#include <stdio.h>
+#include <math.h>
+#include <stdbool.h>
+
 #include "STM32L432KC.h"
 #include "InputProcessing.h"
 #include "VehiclePhysics.h"
-#include <math.h>
-#include "RaceMap.h"
-#include <string.h>
 #include "FpgaLink.h"
+#include "RaceMap.h"
 
+#define LAB_DRIVE       0
+#define LAB_A6_WIRE     1
+#define LAB_MAP_UPLOAD  2
 
-#define BRAKE_PIN PA10
-#define PHYSICS_DT 0.001f
-#define PI 3.14159265f
+#define LAB_MODE LAB_DRIVE  // Change this, then rebuild and flash.
 
+#define BRAKE_PIN      PA10
+#define PHYSICS_DT     0.001f
+#define POSE_INTERVAL  100
 
+#if LAB_MODE != LAB_DRIVE
+static uint8_t lab_packet[FPGA_MAP_PACKET_MAX];
+static volatile size_t lab_packet_length;
+static volatile int lab_result;
+#endif
 
-// Redirect printf output to debug terminal
-int _write(int file, char *ptr, int len) {
-    for (int i = 0; i < len; i++) {
-        ITM_SendChar(*ptr++);
-    }
-    return len;
+#if LAB_MODE == LAB_MAP_UPLOAD
+
+#define STATUS_SIZE         32u
+#define STATUS_CRC_OFFSET   30u
+#define STATUS_POLL_LIMIT   20u
+
+static uint8_t lab_status[STATUS_SIZE];
+static volatile uint8_t lab_command;
+static volatile uint16_t lab_sequence;
+static volatile uint16_t lab_expected_offset;
+
+static uint16_t readBE16(const uint8_t *bytes)
+{
+    return (uint16_t)(((uint16_t)bytes[0] << 8) | bytes[1]);
 }
 
-int main(void) {
+static bool statusCrcMatches(const uint8_t *status)
+{
+    uint16_t crc = 0xFFFFu;
 
-    static const uint8_t zero_tiles[FPGA_MAP_CHUNK_MAX] = {0};
-    static uint8_t packet[FPGA_MAP_PACKET_MAX];
+    for (size_t i = 0; i < STATUS_CRC_OFFSET; i++) {
+        crc ^= (uint16_t)status[i] << 8;
 
-    static const uint8_t expected[139] = {
-        0xA6, 0x11, 0x00, 0x02, 0x00, 0x83, 0x00, 0x00, 0x80,
-        [137] = 0xC4,
-        [138] = 0xF9
-    };
+        for (unsigned int bit = 0; bit < 8; bit++) {
+            if (crc & 0x8000u) {
+                crc = (uint16_t)((crc << 1) ^ 0x1021u);
+            } else {
+                crc = (uint16_t)(crc << 1);
+            }
+        }
+    }
 
-    volatile size_t packet_length = fpgaBuildMapDataPacket(
-        packet, sizeof(packet), 2, 0, zero_tiles, sizeof(zero_tiles)
+    return crc == readBE16(&status[STATUS_CRC_OFFSET]);
+}
+
+static bool sendAndCheck(size_t length, uint16_t expected_offset,
+                         uint8_t expected_state)
+{
+    lab_packet_length = length;
+    lab_expected_offset = expected_offset;
+
+    if (length == 0) {
+        return false;
+    }
+
+    lab_command = lab_packet[1];
+    lab_sequence = readBE16(&lab_packet[2]);
+    spiWriteBuffer(lab_packet, length);
+
+    for (unsigned int attempt = 0; attempt < STATUS_POLL_LIMIT; attempt++) {
+        // Give the FPGA time to process the map command.
+        delay_micros(TIM7, 1000);
+        spiReadBuffer(0xA7, lab_status, sizeof(lab_status));
+
+        if (lab_status[0] == 0x5A &&
+            lab_status[1] == 0x01 &&
+            statusCrcMatches(lab_status) &&
+            lab_status[2] == expected_state &&
+            lab_status[3] == lab_command &&
+            readBE16(&lab_status[4]) == lab_sequence &&
+            readBE16(&lab_status[6]) == expected_offset &&
+            lab_status[8] == 0 &&
+            lab_status[9] == test_map.id) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static int testMapUpload(void)
+{
+    uint16_t sequence = 1;
+    uint16_t offset = 0;
+
+    size_t length = fpgaBuildMapBeginPacket(
+        lab_packet, sizeof(lab_packet), sequence, &test_map
     );
+    if (!sendAndCheck(length, 0, 1)) {  // RECEIVING
+        return -1;
+    }
+    sequence++;
 
-    volatile int packet_ok =
-        packet_length == sizeof(expected) &&
-        memcmp(packet, expected, sizeof(expected)) == 0;
+    while (offset < MAP_TILE_COUNT) {
+        uint16_t remaining = MAP_TILE_COUNT - offset;
+        uint8_t count = (remaining > FPGA_MAP_CHUNK_MAX)
+                      ? FPGA_MAP_CHUNK_MAX
+                      : (uint8_t)remaining;
+        uint16_t next_offset = offset + count;
 
-    // Configure system clock
+        length = fpgaBuildMapDataPacket(
+            lab_packet, sizeof(lab_packet), sequence, offset,
+            &test_map.tiles[offset], count
+        );
+        if (!sendAndCheck(length, next_offset, 1)) {  // RECEIVING
+            return -2;
+        }
+
+        offset = next_offset;
+        sequence++;
+    }
+
+    length = fpgaBuildMapCommitPacket(
+        lab_packet, sizeof(lab_packet), sequence
+    );
+    if (!sendAndCheck(length, MAP_TILE_COUNT, 2)) {  // READY
+        return -3;
+    }
+
+    return 1;
+}
+
+#endif // LAB_MODE == LAB_MAP_UPLOAD
+
+int main(void)
+{
     configureFlash();
     configureClock();
 
-    // Initialize brake button
+    initADC();  // Also initializes TIM7 for the SPI driver's CS delays.
+    initSPI(4, 0, 0);
+
+#if LAB_MODE == LAB_DRIVE
+
     gpioEnable(GPIO_PORT_A);
     pinMode(BRAKE_PIN, GPIO_INPUT);
     pinResistor(BRAKE_PIN, GPIO_PULL_UP);
 
-    // Initialize ADC, DMA, and timer
-    initADC();
     initDMA();
     initTIM6ADC();
-    initSPI(4, 0, 0);
 
-    // Initialize vehicle at (96, 96), facing right
     CarState car;
     initVehiclePhysics(&car, 96.0f, 96.0f, 0.0f);
 
-    // Start ADC sampling
     startADC();
     startTIM6ADC();
-
-    // Allow initial ADC readings to become available
     delay_micros(TIM7, 10000);
 
-    int updateCount = 0;
+    unsigned int update_count = 0;
 
-    while (1) {
-
-        // Run physics once per TIM6 update
+    for (;;) {
         if (tim6UpdateReady()) {
-
-            // Read brake button (active LOW)
-            bool brakePressed = (digitalRead(BRAKE_PIN) == 0);
-
-            // Process ADC and GPIO inputs
+            bool brake_pressed = digitalRead(BRAKE_PIN) == 0;
             ControlInputs inputs = processInputs(
-                adcValues[0],
-                adcValues[1],
-                adcValues[2],
-                brakePressed
+                adcValues[0], adcValues[1], adcValues[2], brake_pressed
             );
 
-            // Update vehicle physics
             updateVehiclePhysics(&car, &inputs, PHYSICS_DT);
 
-            updateCount++;
-
-            // Print every 100 physics updates
-            
-            if (updateCount >= 100) {
-                updateCount = 0;
-
-                float headingDegrees = car.heading * 180.0f / PI;
-
-                printf("X: %d | Y: %d | Heading: %d deg | Speed: %d\n",
-                       (int)car.x,
-                       (int)car.y,
-                       (int)headingDegrees,
-                       (int)car.speed);
-
-                // SPI test transmission
-
-
-
-                // Send test vehicle state over SPI
-                spiSendCarState(
+            if (++update_count >= POSE_INTERVAL) {
+                update_count = 0;
+                fpgaSendCarState(
                     (int16_t)car.x,
                     (int16_t)car.y,
                     (int16_t)(cosf(car.heading) * 256.0f),
@@ -117,4 +183,33 @@ int main(void) {
             }
         }
     }
+
+#elif LAB_MODE == LAB_A6_WIRE
+
+    static const uint8_t zero_tiles[FPGA_MAP_CHUNK_MAX] = {0};
+
+    lab_packet_length = fpgaBuildMapDataPacket(
+        lab_packet, sizeof(lab_packet), 2, 0, zero_tiles, sizeof(zero_tiles)
+    );
+
+    if (lab_packet_length != 0) {
+        spiWriteBuffer(lab_packet, lab_packet_length);
+        lab_result = 1;
+    } else {
+        lab_result = -1;
+    }
+
+#elif LAB_MODE == LAB_MAP_UPLOAD
+
+    lab_result = testMapUpload();
+
+#else
+#error "Select a valid LAB_MODE."
+#endif
+
+#if LAB_MODE != LAB_DRIVE
+    for (;;) {
+        // Pause execution in the debugger and inspect the lab variables.
+    }
+#endif
 }
