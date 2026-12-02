@@ -16,14 +16,18 @@
 #define MAP_DATA_PREFIX_SIZE  3
 #define A6_CRC_SIZE           2
 
-static void writeU16BE(uint8_t *dest, uint16_t value)
-{
+#define FPGA_CMD_MAP_BEGIN    0x10
+#define FPGA_CMD_MAP_COMMIT   0x12
+#define MAP_BEGIN_FIXED_SIZE  26u
+#define MAP_GATE_SIZE          8u
+#define MAP_WIRE_REVISION      1u
+
+static void writeU16BE(uint8_t *dest, uint16_t value){
     dest[0] = (uint8_t)(value >> 8);
     dest[1] = (uint8_t)value;
 }
 
-static uint16_t crc16CcittFalse(const uint8_t *data, size_t length)
-{
+static uint16_t crc16CcittFalse(const uint8_t *data, size_t length){
     uint16_t crc = 0xFFFF;
 
     for (size_t i = 0; i < length; i++) {
@@ -41,10 +45,86 @@ static uint16_t crc16CcittFalse(const uint8_t *data, size_t length)
     return crc;
 }
 
+static void writeA6Header(uint8_t *packet, uint8_t command,
+                          uint16_t sequence, uint16_t payload_length){
+    packet[0] = FPGA_A6_MARKER;
+    packet[1] = command;
+    writeU16BE(&packet[2], sequence);
+    writeU16BE(&packet[4], payload_length);
+}
+
+static void writeRaceGate(uint8_t *dest, const RaceGate *gate){
+    dest[0] = gate->axis;
+    dest[1] = (uint8_t)gate->direction;
+    writeU16BE(&dest[2], gate->position);
+    writeU16BE(&dest[4], gate->span_start);
+    writeU16BE(&dest[6], gate->span_end);
+}
+
+size_t fpgaBuildMapBeginPacket(uint8_t *packet, size_t capacity,
+                               uint16_t sequence, const RaceMap *map){
+    if (packet == NULL || map == NULL ||
+        map->checkpoint_count > MAP_MAX_CHECKPOINTS) {
+        return 0;
+    }
+
+    uint16_t payload_length = MAP_BEGIN_FIXED_SIZE +
+                              MAP_GATE_SIZE * map->checkpoint_count;
+    size_t crc_offset = A6_HEADER_SIZE + payload_length;
+    size_t packet_length = crc_offset + A6_CRC_SIZE;
+
+    if (capacity < packet_length) {
+        return 0;
+    }
+
+    writeA6Header(packet, FPGA_CMD_MAP_BEGIN, sequence, payload_length);
+
+    uint8_t *payload = &packet[A6_HEADER_SIZE];
+    payload[0] = map->id;
+    payload[1] = MAP_WIRE_REVISION;
+    payload[2] = MAP_WIDTH_TILES;
+    payload[3] = MAP_HEIGHT_TILES;
+    payload[4] = MAP_TILE_SIZE_PX;
+    payload[5] = map->checkpoint_count;
+
+    writeU16BE(&payload[6],  (uint16_t)map->spawn_x);
+    writeU16BE(&payload[8],  (uint16_t)map->spawn_y);
+    writeU16BE(&payload[10], (uint16_t)map->spawn_cos_q8);
+    writeU16BE(&payload[12], (uint16_t)map->spawn_sin_q8);
+    writeU16BE(&payload[14], MAP_TILE_COUNT);
+    writeU16BE(&payload[16], crc16CcittFalse(map->tiles, MAP_TILE_COUNT));
+
+    writeRaceGate(&payload[18], &map->finish);
+
+    for (size_t i = 0; i < map->checkpoint_count; i++) {
+        size_t gate_offset = MAP_BEGIN_FIXED_SIZE + i * MAP_GATE_SIZE;
+        writeRaceGate(&payload[gate_offset], &map->checkpoints[i]);
+    }
+
+    writeU16BE(&packet[crc_offset], crc16CcittFalse(packet, crc_offset));
+
+    return packet_length;
+}
+
+size_t fpgaBuildMapCommitPacket(uint8_t *packet, size_t capacity,
+                                uint16_t sequence){
+    size_t packet_length = A6_HEADER_SIZE + A6_CRC_SIZE;
+
+    if (packet == NULL || capacity < packet_length) {
+        return 0;
+    }
+
+    writeA6Header(packet, FPGA_CMD_MAP_COMMIT, sequence, 0);
+    writeU16BE(&packet[A6_HEADER_SIZE],
+               crc16CcittFalse(packet, A6_HEADER_SIZE));
+
+    return packet_length;
+}
+
 size_t fpgaBuildMapDataPacket(uint8_t *packet, size_t capacity,
                              uint16_t sequence, uint16_t offset,
-                             const uint8_t *tiles, uint8_t count)
-{
+                             const uint8_t *tiles, uint8_t count){
+
     uint16_t payload_length = MAP_DATA_PREFIX_SIZE + count;
     size_t crc_offset = A6_HEADER_SIZE + payload_length;
     size_t packet_length = crc_offset + A6_CRC_SIZE;
@@ -57,10 +137,7 @@ size_t fpgaBuildMapDataPacket(uint8_t *packet, size_t capacity,
     }
 
     // A6 header.
-    packet[0] = FPGA_A6_MARKER;
-    packet[1] = FPGA_CMD_MAP_DATA;
-    writeU16BE(&packet[2], sequence);
-    writeU16BE(&packet[4], payload_length);
+    writeA6Header(packet, FPGA_CMD_MAP_DATA, sequence, payload_length);
 
     // MAP_DATA payload.
     writeU16BE(&packet[6], offset);
