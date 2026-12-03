@@ -48,7 +48,7 @@
 const RaceMap test_map = {
     .id = 0,
     .spawn_x = 96,
-    .spawn_y = 96,
+    .spawn_y = 128,
     .spawn_cos_q8 = 256,
     .spawn_sin_q8 = 0,
 
@@ -56,8 +56,8 @@ const RaceMap test_map = {
         .axis = GATE_CONSTANT_X,
         .direction = 1,
         .position = 320,
-        .span_start = 48,
-        .span_end = 144
+        .span_start = 80,
+        .span_end = 176
     },
     .checkpoint_count = 3,
     .checkpoints = {
@@ -84,16 +84,16 @@ const RaceMap test_map = {
         }
     },
     .tiles = {
-        REPEAT_2(GRASS_ROW),                               // Rows 0–1
-        REPEAT_2(WALL_ROW),                                // Rows 2–3
-        REPEAT_2(GRAVEL_ROW),                              // Rows 4–5
-        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),      // Rows 6–17
-        REPEAT_2(INNER_GRAVEL_ROW),                        // Rows 18–19
-        REPEAT_16(INFIELD_ROW), REPEAT_4(INFIELD_ROW),      // Rows 20–39
-        REPEAT_2(INNER_GRAVEL_ROW),                        // Rows 40–41
-        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),      // Rows 42–53
-        REPEAT_2(GRAVEL_ROW),                              // Rows 54–55
-        REPEAT_2(WALL_ROW),                                // Rows 56–57
-        REPEAT_2(GRASS_ROW)                                // Rows 58–59
+        REPEAT_4(GRASS_ROW), REPEAT_2(GRASS_ROW),
+        REPEAT_2(WALL_ROW),
+        REPEAT_2(GRAVEL_ROW),
+        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),
+        REPEAT_2(INNER_GRAVEL_ROW),
+        REPEAT_16(INFIELD_ROW),
+        REPEAT_2(INNER_GRAVEL_ROW),
+        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),
+        REPEAT_2(GRAVEL_ROW),
+        REPEAT_2(WALL_ROW),
+        REPEAT_2(GRASS_ROW)
     }
 };

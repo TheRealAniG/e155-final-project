@@ -164,8 +164,8 @@ module tb_fpga_top;
         if(dut.lap_digits!==20'h01234 || dut.delta_digits!==20'h00125 ||
            !dut.split_ahead || !dut.split_visible || dut.i_RACE_SCENE.car_center_x!==310)
             $fatal(1,"DISPLAY_STATE time, split, or pose mismatch");
-        displayed_pixel(272,194,12'hfff); // first stroke of LAP
-        displayed_pixel(272,210,12'h6f9); // finish delta ahead
+        displayed_pixel(16,2,12'h112); // first stroke of LAP
+        displayed_pixel(16,18,12'h063); // finish delta ahead
         command_header('h13,41,0);send_command(0);wait_ack(41,'h13,0,0);
         wait(dut.uploaded_blank);
         repeat(8)@(posedge clk_pix);#1;

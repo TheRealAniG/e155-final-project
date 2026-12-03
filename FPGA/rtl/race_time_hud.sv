@@ -42,11 +42,11 @@ module race_time_hud (
     logic [1:0] col1,col2,col3;
     logic [2:0] coverage, split_color, faster_color, glyph_row;
     always_ff @(posedge clk) begin
-        coverage <= {coverage[1:0], enable && sx>=272 && sx<352 && sy>=192 && sy<224 &&
-                                       (!split_row || split_visible)};
+        coverage <= {coverage[1:0], enable && sx>=16 && sx<96 && sy>=0 && sy<32
+                                      };
         split_color <= {split_color[1:0],split_row};
         faster_color <= {faster_color[1:0],ahead};
-        // x=272 starts at character cell 2 modulo 16.
+        // x=16 starts at character cell 2 modulo 16.
         case (sx[6:3])
             2: character <= split_row ? (split_gate==0 ? F : C) : L;
             3: character <= split_row ? (split_gate==0 ? SPACE : {1'b0,split_gate}) : A;
@@ -72,9 +72,9 @@ module race_time_hud (
         endcase
         col3 <= col2;
         opaque <= coverage[2];
-        if (col3 < 3 && glyph_row[2-col3]) begin
-            if (!split_color[2]) rgb <= 24'hffffff;
-            else rgb <= faster_color[2] ? 24'h66ff99 : 24'hffcc66;
-        end else rgb <= 24'h101820;
+        if ((!split_color[2] || split_visible) && col3 < 3 && glyph_row[2-col3]) begin
+            if (!split_color[2]) rgb <= 24'h101820;
+            else rgb <= faster_color[2] ? 24'h006633 : 24'h993300;
+        end else rgb <= 24'hffffff;
     end
 endmodule

@@ -32,7 +32,8 @@ static volatile int lab_result;
 
 #define STATUS_SIZE         32u
 #define STATUS_CRC_OFFSET   30u
-#define STATUS_POLL_LIMIT   20u
+#define STATUS_POLL_LIMIT   100u
+#define MAP_SEND_ATTEMPTS   3u
 
 static uint8_t lab_status[STATUS_SIZE];
 static volatile uint8_t lab_command;
@@ -75,9 +76,11 @@ static bool sendAndCheck(size_t length, uint16_t expected_offset,
 
     lab_command = lab_packet[1];
     lab_sequence = readBE16(&lab_packet[2]);
-    spiWriteBuffer(lab_packet, length);
-
-    for (unsigned int attempt = 0; attempt < STATUS_POLL_LIMIT; attempt++) {
+    for (unsigned int poll = 0; poll < MAP_SEND_ATTEMPTS * STATUS_POLL_LIMIT; poll++) {
+        // Retry the exact packet and sequence if its ACK window expires.
+        if (poll % STATUS_POLL_LIMIT == 0) {
+            spiWriteBuffer(lab_packet, length);
+        }
         // Give the FPGA time to process the map command.
         delay_micros(TIM7, 1000);
         spiReadBuffer(0xA7, lab_status, sizeof(lab_status));
