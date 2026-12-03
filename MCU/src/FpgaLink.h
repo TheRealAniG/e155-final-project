@@ -27,6 +27,8 @@ typedef struct {
     int16_t x, y, cosQ8, sinQ8;
     uint32_t elapsedMs, splitMs;
     uint16_t eventSeq;
+    uint16_t completedLaps;
+    uint32_t lastLapMs, bestLapMs;
 } FpgaRaceDisplay;
 
 void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state);

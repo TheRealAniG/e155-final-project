@@ -5,6 +5,7 @@
 #define VEHICLE_PHYSICS_H
 
 #include "InputProcessing.h"
+#include "RaceMap.h"
 
 // Current vehicle state
 typedef struct {
@@ -19,5 +20,7 @@ void initVehiclePhysics(CarState *car, float startX, float startY, float startHe
 
 // Update vehicle position, speed, and heading
 void updateVehiclePhysics(CarState *car, const ControlInputs *inputs, float dt);
+void updateMapPhysics(CarState *car, const ControlInputs *inputs, float dt, const RaceMap *map);
+bool crossedGate(const RaceGate *gate, float x0, float y0, float x1, float y1);
 
 #endif

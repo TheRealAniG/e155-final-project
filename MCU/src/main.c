@@ -166,7 +166,8 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
     unsigned int update_count = 0;
 #if LAB_MODE == LAB_HUD_TEST
     FpgaRaceDisplay hud = {
-        .mapId = test_map.id, .nextGate = 1,
+        .mapId = test_map.id, .nextGate = test_map.checkpoint_count ? 1 : 0,
+        .lastLapMs = UINT32_MAX, .bestLapMs = UINT32_MAX,
         .splitGate = UINT8_MAX, .splitMs = UINT32_MAX
     };
     uint16_t displaySequence = 0;
@@ -179,18 +180,27 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
                 adcValues[0], adcValues[1], adcValues[2], brake_pressed
             );
 
-            updateVehiclePhysics(&car, &inputs, PHYSICS_DT);
-
 #if LAB_MODE == LAB_HUD_TEST
-            // Script crossings so the HUD can be checked even with the car parked.
+            float oldX = car.x, oldY = car.y;
+            updateMapPhysics(&car, &inputs, PHYSICS_DT, &test_map);
             ++hud.elapsedMs;
-            if (hud.nextGate == 1 && hud.elapsedMs >= 4250u) {
-                hud.splitGate = 1; hud.nextGate = 2;
-                hud.splitMs = hud.elapsedMs; ++hud.eventSeq;
-            } else if (hud.nextGate == 2 && hud.elapsedMs >= 10750u) {
-                hud.splitGate = 2; hud.nextGate = 3;
-                hud.splitMs = hud.elapsedMs; ++hud.eventSeq;
+            const RaceGate *gate = hud.nextGate ? &test_map.checkpoints[hud.nextGate-1] : &test_map.finish;
+            if (crossedGate(gate, oldX, oldY, car.x, car.y)) {
+                hud.splitGate = hud.nextGate;
+                hud.splitMs = hud.elapsedMs;
+                ++hud.eventSeq;
+                if (hud.nextGate == 0) {
+                    ++hud.completedLaps;
+                    hud.lastLapMs = hud.elapsedMs;
+                    if (hud.elapsedMs < hud.bestLapMs) hud.bestLapMs = hud.elapsedMs;
+                    hud.elapsedMs = 0;
+                    hud.nextGate = test_map.checkpoint_count ? 1 : 0;
+                } else {
+                    hud.nextGate = hud.nextGate == test_map.checkpoint_count ? 0 : hud.nextGate+1;
+                }
             }
+#else
+            updateVehiclePhysics(&car, &inputs, PHYSICS_DT);
 #endif
             if (++update_count >= POSE_INTERVAL) {
                 update_count = 0;

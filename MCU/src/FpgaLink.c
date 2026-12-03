@@ -110,7 +110,9 @@ void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
     writeU16BE(payload + 8, (uint16_t)state->cosQ8);
     writeU16BE(payload + 10, (uint16_t)state->sinQ8);
     writeU32BE(payload + 12, state->elapsedMs);
-    memset(payload + 18, 0xff, 8); // No last or best lap in this test.
+    writeU16BE(payload + 16, state->completedLaps);
+    writeU32BE(payload + 18, state->lastLapMs);
+    writeU32BE(payload + 22, state->bestLapMs);
     payload[26] = state->splitGate;
     writeU32BE(payload + 27, state->splitMs);
     writeU16BE(payload + 31, state->eventSeq);
