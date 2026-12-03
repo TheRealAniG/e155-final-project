@@ -9,26 +9,24 @@ pixel latency are unchanged.
 
 - Each line contains 640 two-bit overlay pixels: transparent, white beam,
   yellow beam, or dark post. The finish checker remains a separate rectangle.
-- Two banks alternate by row parity. Each word contains 32 pixels in two
-  32-bit color planes. This permits one masked update to paint 32 pixels.
-- The logical buffers contain 320 bytes. The inferred memory is 64 words by
-  64 bits, including unused padding. Radiant duplicates it to support two
-  independent read ports plus writes, using eight physical EBRs. No RAM
-  initialization or reset is needed.
-- Port A reads and writes painter words; independent port B supplies VGA.
+- Two banks alternate by row parity. Two PDP4K blocks hold the color planes,
+  with one bit per pixel in each plane and 16 pixels per word. The logical
+  buffers occupy 320 bytes. Each block's write mask preserves pixels outside
+  the span on the first and last words.
+- The painter writes one word per clock. The independent read port supplies VGA.
   Row tags and valid bits hide uninitialized or stale rows.
 - Metadata load invalidates both banks and prepares row zero while the display
   is blank. At x=0 of each active line, preparation starts for the following
   line. Row 479 prepares row zero for the next frame.
-- Clear 20 words, then paint checkpoints from highest ID to lowest. Each gate
+- Clear 40 words, then paint checkpoints from highest ID to lowest. Each gate
   paints its beam before its two posts. Earlier checkpoints retain priority,
   posts cover beams, and every rectangle clips to the viewport.
 - Rectangle arithmetic, clipping, and control decisions use separate clock
   stages to break the failing geometry-to-state setup path.
-- Each word update takes two clocks. A conservative upper bound is 485 clocks:
-  20 clear clocks + eight gates times (one gate selection + three rectangle
-  stages per rectangle (nine clocks total) + two clocks times at most 24
-  words) + one completion clock.
+- A conservative upper bound is 473 clocks per line. Clearing takes 40 clocks.
+  Each of eight checkpoints needs one gate selection, nine rectangle setup
+  clocks, and up to 44 word writes (40 for the beam and two for each post).
+  One final clock publishes the row.
   This fits even a 640-clock visible-only test raster; hardware provides 800.
 
 ## Future features

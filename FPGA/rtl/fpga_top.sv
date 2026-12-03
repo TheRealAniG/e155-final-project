@@ -24,6 +24,14 @@ module fpga_top #(
     logic pose_valid, spi_active;
     wire command_valid;
     wire [7:0] command_code, payload_data, payload_address;
+    wire [7:0] map_payload_address, time_payload_address;
+    wire display_packet = command_code == 8'h20;
+    wire time_reading, time_active, split_visible, split_ahead, hud_opaque;
+    wire [41:0] display_pose;
+    wire [19:0] lap_digits, delta_digits;
+    wire [3:0] split_gate;
+    wire [23:0] hud_rgb;
+    assign payload_address = time_reading ? time_payload_address : map_payload_address;
     wire [15:0] command_seq, command_length, command_crc;
     wire command_reject, command_complete, uploaded_map_ready;
     wire [7:0] command_error, map_state, last_map_cmd, uploaded_map_id, uploaded_tile;
@@ -128,14 +136,28 @@ module fpga_top #(
     // Map RAM read port is shared between CRC verification and raster lookup.
     map_upload_controller i_MAP_UPLOAD (
         .clk(clk_pix), .reset_n(reset_pix_n), .vblank_tick(vblank_tick),
-        .command_valid(command_valid), .command_code(command_code), .command_seq(command_seq),
+        .command_valid(command_valid && !display_packet), .command_code(command_code), .command_seq(command_seq),
         .command_length(command_length), .command_crc(command_crc),
-        .payload_address(payload_address), .payload_data(payload_data),
+        .payload_address(map_payload_address), .payload_data(payload_data),
         .command_reject(command_reject), .command_complete(command_complete), .command_error(command_error),
         .map_state(map_state), .last_map_cmd(last_map_cmd), .map_id(uploaded_map_id),
         .last_map_seq(last_map_seq), .next_offset(next_offset), .map_crc(map_crc),
         .map_ready(uploaded_map_ready), .map_metadata(uploaded_metadata),
         .display_address(uploaded_address), .display_data(uploaded_tile)
+    );
+    race_time_state i_TIME (
+        .clk(clk_pix), .reset_n(reset_pix_n), .map_ready(uploaded_map_ready),
+        .map_id(uploaded_map_id), .start(command_valid && display_packet),
+        .reading(time_reading), .payload_address(time_payload_address), .payload_data(payload_data),
+        .vblank_tick(vblank_tick), .active(time_active), .pose(display_pose),
+        .lap_digits(lap_digits), .delta_digits(delta_digits), .split_gate(split_gate),
+        .split_visible(split_visible), .ahead(split_ahead)
+    );
+    race_time_hud i_HUD (
+        .clk(clk_pix), .enable(time_active && visible && uploaded_mode && !uploaded_blank),
+        .sx(sx), .sy(sy), .lap_digits(lap_digits), .delta_digits(delta_digits),
+        .split_gate(split_gate), .split_visible(split_visible), .ahead(split_ahead),
+        .opaque(hud_opaque), .rgb(hud_rgb)
     );
     frame_pose i_FRAME_POSE (
         .clk(clk_pix), .reset_n(reset_pix_n && !uploaded_blank), .vblank_tick(vblank_tick),
@@ -159,10 +181,10 @@ module fpga_top #(
         .visible(visible),
         .sx(sx),
         .sy(sy),
-        .car_center_x(car_center_x),
-        .car_center_y(car_center_y),
-        .cos_q8(cos_q8),
-        .sin_q8(sin_q8),
+        .car_center_x(time_active ? display_pose[41:31] : car_center_x),
+        .car_center_y(time_active ? display_pose[30:20] : car_center_y),
+        .cos_q8(time_active ? display_pose[19:10] : cos_q8),
+        .sin_q8(time_active ? display_pose[9:0] : sin_q8),
         .uploaded_mode(uploaded_mode), .uploaded_blank(uploaded_blank),
         .reset_n(reset_pix_n), .uploaded_metadata_load(command_complete && last_map_cmd == 8'h10),
         .uploaded_overlay_ready(uploaded_overlay_ready),
@@ -192,9 +214,9 @@ module fpga_top #(
             vga_hsync <= 1'b1;
             vga_vsync <= 1'b1;
         end else begin
-            vga_red <= rgb[23 -: RGB_BITS];
-            vga_green <= rgb[15 -: RGB_BITS];
-            vga_blue <= rgb[7 -: RGB_BITS];
+            vga_red <= hud_opaque ? hud_rgb[23 -: RGB_BITS] : rgb[23 -: RGB_BITS];
+            vga_green <= hud_opaque ? hud_rgb[15 -: RGB_BITS] : rgb[15 -: RGB_BITS];
+            vga_blue <= hud_opaque ? hud_rgb[7 -: RGB_BITS] : rgb[7 -: RGB_BITS];
             vga_hsync <= hsync_q[3];
             vga_vsync <= vsync_q[3];
         end

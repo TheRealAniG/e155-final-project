@@ -8,22 +8,22 @@ module map_overlay_renderer (
  output logic [23:0] arch_rgb
 );
  typedef enum logic [3:0] {IDLE, CLEAR_LINE, SELECT_GATE, CALC_RECT,
- CLIP_RECT, SET_RECT, READ_WORD, WRITE_WORD, LINE_DONE} state_t;
+ CLIP_RECT, SET_RECT, WRITE_WORD, LINE_DONE} state_t;
  state_t state;
- (* syn_ramstyle = "block_ram" *) logic [63:0] pixels [0:63];
- logic [63:0] paint_q, pixel_q;
+ wire [31:0] pixel_q;
  logic [8:0] target_y, row_tag [0:1];
  logic [1:0] row_valid;
- logic [4:0] word_index, last_word, pixel_bit;
+ logic [5:0] word_index, last_word;
+ logic [3:0] pixel_bit;
  logic [3:0] gate_index;
  logic [1:0] rectangle;
  logic [63:0] gate_q;
  logic [9:0] span_lo, span_hi;
  logic pixel_valid;
- wire [5:0] paint_address = {target_y[0],word_index};
+ wire [6:0] paint_address = {target_y[0],word_index};
  wire valid_pixel = sx >= 0 && sx < 640 && sy >= 0 && sy < 480;
- wire [5:0] pixel_address = {sy[0],sx[9:5]};
- wire [1:0] code = {pixel_q[32+pixel_bit],pixel_q[pixel_bit]};
+ wire [6:0] pixel_address = {sy[0],sx[9:4]};
+ wire [1:0] code = {pixel_q[16+pixel_bit],pixel_q[pixel_bit]};
  wire signed [11:0] p = $signed({2'b0,gate_q[41:32]});
  wire signed [11:0] lo = $signed({2'b0,gate_q[25:16]});
  wire signed [11:0] hi = $signed({2'b0,gate_q[9:0]});
@@ -31,9 +31,26 @@ module map_overlay_renderer (
  logic signed [11:0] raw_xlo, raw_xhi, raw_ylo, raw_yhi;
  logic row_hit;
  logic [9:0] clipped_lo, clipped_hi;
- logic [5:0] first_bit, end_bit;
- logic [31:0] mask, stripe, low_plane, high_plane;
- wire [9:0] word_x = {word_index,5'b0};
+ wire clear_line = state == CLEAR_LINE;
+ wire [15:0] stripe = gate_q[56] ? 16'hff00 : {16{target_y[3]}};
+ wire [31:0] colors = clear_line ? 32'b0 :
+                      rectangle != 0 ? 32'hffffffff : {stripe, ~stripe};
+ wire [15:0] keep_pixel;
+ for (genvar b=0; b<16; b++) begin : EDGE_MASK
+  assign keep_pixel[b] = !clear_line &&
+       ((word_index == span_lo[9:4] && b < span_lo[3:0]) ||
+        (word_index == span_hi[9:4] && b >= span_hi[3:0]));
+ end
+ // Each EBR stores one color bit for 16 pixels. Active-low MASK_N
+ // preserves neighboring pixels directly in memory on partial words.
+ for (genvar plane=0; plane<2; plane++) begin : LINE_RAM
+  PDP4K #(.DATA_WIDTH_R("16"), .DATA_WIDTH_W("16")) i_EBR (
+   .CKW(clk_pix), .CKR(clk_pix), .CEW(1'b1), .CER(1'b1), .RE(1'b1),
+   .WE(reset_n && !load_metadata && (clear_line || state == WRITE_WORD)),
+   .ADW({4'b0,paint_address}), .ADR({4'b0,pixel_address}),
+   .MASK_N(keep_pixel), .DI(colors[16*plane +: 16]), .DO(pixel_q[16*plane +: 16])
+  );
+ end
  // One rectangle engine: beam, first post, then second post.
  always_comb begin
   ulo=lo-12'sd4; uhi=hi+12'sd4; vlo=p-12'sd3; vhi=p+12'sd3;
@@ -46,31 +63,14 @@ module map_overlay_renderer (
   else begin xlo=vlo; xhi=vhi; ylo=ulo; yhi=uhi; end
   clipped_lo = raw_xlo < 0 ? 10'd0 : raw_xlo > 640 ? 10'd640 : raw_xlo[9:0];
   clipped_hi = raw_xhi < 0 ? 10'd0 : raw_xhi > 640 ? 10'd640 : raw_xhi[9:0];
-  first_bit = span_lo <= word_x ? 6'd0 : (span_lo-word_x);
-  end_bit = span_hi >= word_x+10'd32 ? 6'd32 : (span_hi-word_x);
-  mask = (32'hffffffff << first_bit) & ~(32'hffffffff << end_bit);
-  stripe = gate_q[56] ? 32'hff00ff00 : {32{target_y[3]}};
-  low_plane = rectangle == 0 ? ~stripe : 32'hffffffff;
-  high_plane = rectangle == 0 ? stripe : 32'hffffffff;
  end
- // Independent painter and VGA reads. LSE duplicates this memory to map
- // both read ports plus writes onto the device's simple dual-port EBRs.
- // No reset on EBR storage.
  always_ff @(posedge clk_pix) begin
   // Register arithmetic separately from clipping and state decisions.
   // These temporaries are consumed only after their preparation states.
   if (state == CALC_RECT) begin
    raw_xlo<=xlo; raw_xhi<=xhi; raw_ylo<=ylo; raw_yhi<=yhi;
   end
-  paint_q <= pixels[paint_address];
-  pixel_q <= pixels[pixel_address];
-  if (reset_n && !load_metadata) begin
-   if (state == CLEAR_LINE) pixels[paint_address] <= 0;
-   if (state == WRITE_WORD) pixels[paint_address] <= {
-    (paint_q[63:32] & ~mask) | (high_plane & mask),
-    (paint_q[31:0] & ~mask) | (low_plane & mask)};
-  end
-  pixel_bit <= sx[4:0];
+  pixel_bit <= sx[3:0];
   pixel_valid <= reset_n && !load_metadata && bounds_ready && valid_pixel &&
    row_valid[sy[0]] && row_tag[sy[0]] == sy[8:0];
  end
@@ -88,7 +88,7 @@ module map_overlay_renderer (
     target_y <= sy == 479 ? 9'd0 : sy[8:0]+9'd1;
     row_valid[~sy[0]]<=0; word_index<=0; state<=CLEAR_LINE;
    end
-   CLEAR_LINE: if (word_index == 19) begin
+   CLEAR_LINE: if (word_index == 39) begin
     gate_index<=metadata[675:672];
     state<=metadata[675:672] == 0 ? LINE_DONE : SELECT_GATE;
    end else word_index<=word_index+1'b1;
@@ -105,15 +105,14 @@ module map_overlay_renderer (
    end
    SET_RECT: begin
     if (row_hit && span_lo < span_hi) begin
-     word_index<=span_lo[9:5]; last_word<=(span_hi-10'd1)>>5;
-     state<=READ_WORD;
+     word_index<=span_lo[9:4]; last_word<=(span_hi-10'd1)>>4;
+     state<=WRITE_WORD;
     end else if (rectangle != 2) begin rectangle<=rectangle+1'b1; state<=CALC_RECT; end
     else if (gate_index != 1) begin gate_index<=gate_index-1'b1; state<=SELECT_GATE; end
     else state<=LINE_DONE;
    end
-   READ_WORD: state<=WRITE_WORD;
    WRITE_WORD: if (word_index != last_word) begin
-    word_index<=word_index+1'b1; state<=READ_WORD;
+    word_index<=word_index+1'b1;
    end else if (rectangle != 2) begin rectangle<=rectangle+1'b1; state<=CALC_RECT; end
    else if (gate_index != 1) begin gate_index<=gate_index-1'b1; state<=SELECT_GATE; end
    else state<=LINE_DONE;

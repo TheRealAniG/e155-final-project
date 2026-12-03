@@ -149,6 +149,23 @@ module tb_fpga_top;
         wait(dut.spi_active);#1;
         if(dut.car_center_x!==320||dut.car_center_y!==240||dut.sin_q8!==256)
             $fatal(1,"Live A5 pose after upload failed");
+        command_header('h20,99,48);
+        upload_packet[6]=2; upload_packet[8]=1; // RACING, map 0, running
+        {upload_packet[10],upload_packet[11]}=16'd310;
+        {upload_packet[12],upload_packet[13]}=16'd252;
+        {upload_packet[14],upload_packet[15]}=16'd256;
+        {upload_packet[18],upload_packet[19],upload_packet[20],upload_packet[21]}=32'd12345;
+        upload_packet[32]=0; // finish, 18.750 versus the temporary 20.000 target
+        {upload_packet[33],upload_packet[34],upload_packet[35],upload_packet[36]}=32'd18750;
+        upload_packet[38]=1;
+        send_command(48); wait_ack(40,'h12,4800,2);
+        wait(dut.time_active);
+        #1;
+        if(dut.lap_digits!==20'h01234 || dut.delta_digits!==20'h00125 ||
+           !dut.split_ahead || !dut.split_visible || dut.i_RACE_SCENE.car_center_x!==310)
+            $fatal(1,"DISPLAY_STATE time, split, or pose mismatch");
+        displayed_pixel(272,194,12'hfff); // first stroke of LAP
+        displayed_pixel(272,210,12'h6f9); // finish delta ahead
         command_header('h13,41,0);send_command(0);wait_ack(41,'h13,0,0);
         wait(dut.uploaded_blank);
         repeat(8)@(posedge clk_pix);#1;

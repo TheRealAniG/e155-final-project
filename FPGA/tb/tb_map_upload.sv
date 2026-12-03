@@ -200,10 +200,17 @@ module tb_map_upload;
             chunk(401+part,part*128,part==37 ? 64 : 128);
             send(part==37 ? 75 : 139); ack(401+part,'h11,part==37 ? 4800 : (part+1)*128,1);
         end
-        force backend.i_TILES.tiles[123] = 8'h00; // Normally tile(123) = C0.
+        // Inject a bad write through the RAM port, independent of its internal model.
+        @(negedge clk);
+        force backend.i_TILES.write_enable = 1'b1;
+        force backend.i_TILES.write_address = 13'd123;
+        force backend.i_TILES.write_data = 8'h00; // Normally tile(123) = C0.
+        @(negedge clk);
+        release backend.i_TILES.write_data;
+        release backend.i_TILES.write_address;
+        release backend.i_TILES.write_enable;
         build('h12,439,0); seal(0); send(8);
         #500000; error_status(7,438,4800,3);
-        release backend.i_TILES.tiles[123];
         if (map_ready) $fatal(1,"Corrupt RAM became READY");
         begin_map(500,expected_crc); send(58); ack(500,'h10,0,1);
         chunk(501,0,8); send(19); ack(501,'h11,8,1);
