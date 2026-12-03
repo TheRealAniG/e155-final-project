@@ -40,7 +40,7 @@ module tb_sprite_frame;
     );
     logic signed [10:0] car_center_x, car_center_y;
     demo_motion motion (.clk_pix(clk_pix), .reset_n(reset_n), .vblank_tick(vblank_tick), .car_center_x(car_center_x), .car_center_y(car_center_y));
-    race_scene #(.BITMAP(BITMAP), .PALETTE(PALETTE)) scene (.clk_pix(clk_pix), .sx(sx), .sy(sy), .car_center_x(car_center_x), .car_center_y(car_center_y), .cos_q8(cos_q8), .sin_q8(sin_q8), .visible(visible), .rgb(rgb));
+    race_scene #(.BITMAP(BITMAP), .PALETTE(PALETTE)) scene (.clk_pix(clk_pix), .sx(sx), .sy(sy), .car_center_x(car_center_x), .car_center_y(car_center_y), .cos_q8(cos_q8), .sin_q8(sin_q8), .visible(visible), .reset_n(1'b1), .uploaded_metadata_load(1'b0), .uploaded_overlay_ready(), .uploaded_mode(1'b0), .uploaded_blank(1'b0), .uploaded_tile(8'd0), .uploaded_metadata(720'd0), .uploaded_address(), .rgb(rgb));
 
     initial begin
         fd = $fopen(BITMAP, "r");

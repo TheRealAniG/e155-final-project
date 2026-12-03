@@ -45,7 +45,7 @@ module tb_sprite_lap;
     // hundreds of frames and does not provide smoothly changing headings.
     race_scene #(.BITMAP(BITMAP), .PALETTE(PALETTE)) scene (
         .clk_pix(clk_pix), .visible(visible), .sx(sx), .sy(sy), .car_center_x(car_center_x), .car_center_y(car_center_y),
-        .cos_q8(cos_q8), .sin_q8(sin_q8), .rgb(rgb)
+        .cos_q8(cos_q8), .sin_q8(sin_q8), .reset_n(1'b1), .uploaded_metadata_load(1'b0), .uploaded_overlay_ready(), .uploaded_mode(1'b0), .uploaded_blank(1'b0), .uploaded_tile(8'd0), .uploaded_metadata(720'd0), .uploaded_address(), .rgb(rgb)
     );
 
     task automatic point(input int x, y, input real angle);

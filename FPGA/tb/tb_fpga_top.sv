@@ -5,18 +5,28 @@ module tb_fpga_top;
 
     wire clk_pix = dut.clk_pix;
     logic reset_n = 1'b0;
+    logic clk_12m = 0;
+    logic spi_sck = 0, spi_mosi = 0, spi_cs_n = 1;
+    wire spi_miso, pll_lock_debug;
+    always #41.6665 clk_12m = ~clk_12m;
     logic [3:0] vga_red, vga_green, vga_blue;
     logic vga_hsync, vga_vsync;
     logic [11:0] expected_rgb;
     logic expected_hsync, expected_vsync, expected_visible;
     logic signed [10:0] frame_x, frame_y;
     int active_pixels = 0, hsync_pixels = 0, vsync_pixels = 0, ticks = 0;
+    logic [7:0] upload_tiles[0:4799], upload_packet[0:159], status_reply[0:31];
 
     fpga_top #(
         .BITMAP("../../assets/car.mem"),
-        .PALETTE("../../assets/car_palette.mem")
+        .PALETTE("../../assets/car_palette.mem"),
+        .MAP_FILE("../../assets/maps/rectangle.mem"),
+        .UPLOAD_PALETTE("../../assets/maps/palette_v1.mem")
     ) dut (
         .reset_n(reset_n),
+        .clk_12m(clk_12m),
+        .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_cs_n(spi_cs_n),
+        .spi_miso(spi_miso), .pll_lock_debug(pll_lock_debug),
         .vga_red(vga_red),
         .vga_green(vga_green),
         .vga_blue(vga_blue),
@@ -24,9 +34,131 @@ module tb_fpga_top;
         .vga_vsync(vga_vsync)
     );
 
+    task automatic send_pose(input int px, py, pc, ps);
+        logic [79:0] packet;
+        logic [7:0] sum;
+        packet = {8'ha5, 16'(px), 16'(py), 16'(pc), 16'(ps), 8'h00};
+        sum = 0;
+        for (int b = 1; b < 10; b++) sum ^= packet[8*b +: 8];
+        packet[7:0] = sum;
+        #73; spi_cs_n = 0; #250;
+        for (int b = 79; b >= 0; b--) begin
+            spi_mosi = packet[b];
+            #200; spi_sck = 1;
+            #200; spi_sck = 0;
+        end
+        #100; spi_cs_n = 1; #350;
+    endtask
+
+    function automatic logic [15:0] crc_byte(input logic [15:0] crc, input logic [7:0] data);
+        logic [15:0] value;
+        value=crc;
+        for(int bit_index=7;bit_index>=0;bit_index--)
+            value=value[15]^data[bit_index] ? (value<<1)^16'h1021 : value<<1;
+        return value;
+    endfunction
+    task automatic command_header(input int cmd,seq,len);
+        for(int i=0;i<160;i++) upload_packet[i]=0;
+        upload_packet[0]=8'ha6; upload_packet[1]=8'(cmd);
+        upload_packet[2]=8'(seq>>8); upload_packet[3]=8'(seq);
+        upload_packet[4]=8'(len>>8); upload_packet[5]=8'(len);
+    endtask
+    task automatic exchange(input logic [7:0] tx, output logic [7:0] rx);
+        rx=0;
+        for(int bit_index=7;bit_index>=0;bit_index--) begin
+            spi_mosi=tx[bit_index]; #200; spi_sck=1; #1;
+            rx={rx[6:0],spi_miso}; #199; spi_sck=0;
+        end
+    endtask
+    task automatic send_command(input int len);
+        logic [15:0] value;
+        logic [7:0] unused;
+        value=16'hffff;
+        for(int i=0;i<6+len;i++) value=crc_byte(value,upload_packet[i]);
+        upload_packet[6+len]=value[15:8];upload_packet[7+len]=value[7:0];
+        #73;spi_cs_n=0;#1000;
+        for(int i=0;i<len+8;i++) exchange(upload_packet[i],unused);
+        #100;spi_cs_n=1;#1000;
+    endtask
+    task automatic wait_ack(input int seq,cmd,offset,state);
+        logic [7:0] unused;
+        logic [15:0] value;
+        bit found;
+        found=0;
+        for(int attempt=0;attempt<400;attempt++) begin
+            #73;spi_cs_n=0;#1000;exchange(8'ha7,unused);
+            for(int i=0;i<32;i++) exchange(0,status_reply[i]);
+            #100;spi_cs_n=1;#1000;
+            value=16'hffff;
+            for(int i=0;i<30;i++)value=crc_byte(value,status_reply[i]);
+            if({status_reply[30],status_reply[31]}!==value) $fatal(1,"Top A7 CRC");
+            if({status_reply[4],status_reply[5]}==16'(seq)&&status_reply[3]==8'(cmd)&&status_reply[8]==0)begin
+                found=1;break;
+            end
+        end
+        if(!found||{status_reply[6],status_reply[7]}!==16'(offset)||status_reply[2]!==8'(state))
+            $fatal(1,"Top upload ACK seq %0d: seq=%0d state=%0d error=%0d offset=%0d",seq,
+                {status_reply[4],status_reply[5]},status_reply[2],status_reply[8],{status_reply[6],status_reply[7]});
+    endtask
+    task automatic displayed_pixel(input int x,y,input logic[11:0] wanted);
+        wait(dut.sx==x&&dut.sy==y&&dut.visible);
+        @(posedge clk_pix);repeat(4)@(posedge clk_pix);#1;
+        if({vga_red,vga_green,vga_blue}!==wanted)
+            $fatal(1,"Uploaded screen (%0d,%0d) got %h expected %h",x,y,{vga_red,vga_green,vga_blue},wanted);
+    endtask
+    task automatic upload_test_map;
+        logic[15:0] tile_crc;
+        int count,offset;
+        $readmemh("../../assets/maps/test_upload_v1.mem",upload_tiles);
+        tile_crc=16'hffff;
+        for(int i=0;i<4800;i++)tile_crc=crc_byte(tile_crc,upload_tiles[i]);
+        command_header('h10,1,26);
+        // Payload: map 0/revision 1, 80x60x8, zero checkpoints, (96,96), +X.
+        upload_packet[6]=0;upload_packet[7]=1;upload_packet[8]=80;upload_packet[9]=60;
+        upload_packet[10]=8;upload_packet[11]=0;
+        upload_packet[12]=0;upload_packet[13]=96;upload_packet[14]=0;upload_packet[15]=96;
+        upload_packet[16]=1;upload_packet[17]=0;
+        upload_packet[20]=8'h12;upload_packet[21]=8'hc0;
+        upload_packet[22]=tile_crc[15:8];upload_packet[23]=tile_crc[7:0];
+        // Finish descriptor: axis X, +1, X=144, span Y=[64,128).
+        upload_packet[24]=0;upload_packet[25]=1;upload_packet[26]=0;upload_packet[27]=144;
+        upload_packet[28]=0;upload_packet[29]=64;upload_packet[30]=0;upload_packet[31]=128;
+        send_command(26);wait_ack(1,'h10,0,1);
+        if(!dut.uploaded_blank) $fatal(1,"BEGIN ACK before display blanked");
+        repeat(8)@(posedge clk_pix);#1;
+        if({vga_red,vga_green,vga_blue}!==0) $fatal(1,"Loading not black");
+        for(int part=0;part<38;part++)begin
+            offset=part*128;count=part==37?64:128;
+            command_header('h11,part+2,count+3);
+            upload_packet[6]=8'(offset>>8);upload_packet[7]=8'(offset);upload_packet[8]=8'(count);
+            for(int i=0;i<count;i++)upload_packet[9+i]=upload_tiles[offset+i];
+            send_command(count+3);wait_ack(part+2,'h11,offset+count,1);
+        end
+        command_header('h12,40,0);send_command(0);wait_ack(40,'h12,4800,2);
+        wait(!dut.uploaded_blank&&dut.uploaded_mode);
+        #1;
+        if(dut.car_center_x!==96||dut.car_center_y!==96||dut.cos_q8!==256||dut.sin_q8!==0)
+            $fatal(1,"Uploaded spawn not selected");
+        displayed_pixel(0,0,12'hd33); // red wall
+        displayed_pixel(8,8,12'h445); // asphalt
+        displayed_pixel(72,64,12'hdb8); // gravel patch starts here
+        displayed_pixel(144,100,12'h111); // new finish at X=144
+        displayed_pixel(320,100,12'h445); // old finish at X=320 is gone
+        displayed_pixel(544,240,12'h445); // old fixed checkpoint arch is gone
+        send_pose(320,240,0,256);
+        wait(dut.spi_active);#1;
+        if(dut.car_center_x!==320||dut.car_center_y!==240||dut.sin_q8!==256)
+            $fatal(1,"Live A5 pose after upload failed");
+        command_header('h13,41,0);send_command(0);wait_ack(41,'h13,0,0);
+        wait(dut.uploaded_blank);
+        repeat(8)@(posedge clk_pix);#1;
+        if({vga_red,vga_green,vga_blue}!==0) $fatal(1,"Aborted map did not blank");
+    endtask
+
     initial begin
-        repeat (2) @(negedge clk_pix);
+        repeat (2) @(negedge clk_12m);
         reset_n = 1'b1;
+        wait (dut.pll_locked);
         // First edge fills the reset synchronizer; second releases reset.
         @(negedge clk_pix);
         if (dut.reset_pix_n !== 1'b0) $fatal(1, "Reset released too early");
@@ -66,6 +198,27 @@ module tb_fpga_top;
         if (frame_x !== 100 || frame_y !== 96)
             $fatal(1, "Demo motion did not advance during blanking");
 
+        // Exercise the real top-level receiver/mux while a frame is visible.
+        wait (dut.visible);
+        frame_x = dut.car_center_x; frame_y = dut.car_center_y;
+        send_pose(400, 220, 0, -256);
+        send_pose(420, 240, 181, 181);
+        if (dut.spi_active || dut.car_center_x !== frame_x || dut.car_center_y !== frame_y)
+            $fatal(1, "SPI pose changed a visible frame");
+        wait (dut.spi_active);
+        #1ns;
+        if (dut.visible || dut.car_center_x !== 420 || dut.car_center_y !== 240 ||
+            dut.cos_q8 !== 181 || dut.sin_q8 !== 181)
+            $fatal(1, "Top-level SPI frame commit failed");
+        wait (dut.visible);
+        repeat (800 * 480) begin
+            @(negedge clk_pix);
+            if (dut.car_center_x !== 420 || dut.car_center_y !== 240 ||
+                dut.cos_q8 !== 181 || dut.sin_q8 !== 181)
+                $fatal(1, "SPI pose changed without a new packet");
+        end
+
+        upload_test_map();
         // Assert reset away from a clock edge and require immediate black.
         @(negedge clk_pix);
         #3ns;
@@ -75,12 +228,12 @@ module tb_fpga_top;
             $fatal(1, "Reset must drive black RGB and inactive syncs");
         if (dut.car_center_x !== 96 || dut.car_center_y !== 96)
             $fatal(1, "Reset did not restore demo pose");
-        $display("PASS: VGA top frame counts, output alignment, motion, and reset");
+        $display("PASS: VGA timing, legacy/live pose, full MCU map upload, A7 ACKs, blanking, displayed tile/finish pixels, spawn and reset");
         $finish;
     end
 
     initial begin
-        #20ms;
+        #250ms;
         $fatal(1, "VGA top test timed out");
     end
 endmodule
