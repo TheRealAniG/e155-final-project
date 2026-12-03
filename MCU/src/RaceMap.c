@@ -1,69 +1,99 @@
 // RaceMap.c
-// Anirudh Gupta
-// anirgupta@hmc.edu
-// 12/02/26
-// Test map data for MCU and FPGA integration.
+// Rectangle demo map from FPGA/assets/maps/rectangle.mem.
+// Each 16-pixel demo tile becomes a 2x2 block of 8-pixel upload tiles.
 
 #include "RaceMap.h"
 
-// Upper six bits hold the palette ID. Lower two bits hold the terrain.
 #define TILE(color_id, terrain) (((color_id) << 2) | (terrain))
 
 #define ASPHALT TILE(0, TERRAIN_TRACK)
+#define GRASS   TILE(1, TERRAIN_GRASS)
 #define GRAVEL  TILE(2, TERRAIN_GRAVEL)
-#define WALL    TILE(3, TERRAIN_WALL)
+#define WALL    TILE(5, TERRAIN_WALL)  // Blue for both demo wall colors.
 
-// Repeat tile values or whole rows in the array initializer.
+#define PAIR(tile) tile, tile
 #define REPEAT_2(...)  __VA_ARGS__, __VA_ARGS__
 #define REPEAT_4(...)  REPEAT_2(__VA_ARGS__), REPEAT_2(__VA_ARGS__)
 #define REPEAT_8(...)  REPEAT_4(__VA_ARGS__), REPEAT_4(__VA_ARGS__)
 #define REPEAT_16(...) REPEAT_8(__VA_ARGS__), REPEAT_8(__VA_ARGS__)
 #define REPEAT_32(...) REPEAT_16(__VA_ARGS__), REPEAT_16(__VA_ARGS__)
-#define REPEAT_64(...) REPEAT_32(__VA_ARGS__), REPEAT_32(__VA_ARGS__)
 
-// Top and bottom border rows contain 80 wall tiles each.
-#define WALL_ROW REPEAT_64(WALL), REPEAT_16(WALL)
+#define GRASS_ROW \
+    REPEAT_32(PAIR(GRASS)), REPEAT_8(PAIR(GRASS))
 
-// 1 wall + 78 asphalt + 1 wall.
-#define TRACK_ROW \
-    WALL, REPEAT_64(ASPHALT), REPEAT_8(ASPHALT), \
-    REPEAT_4(ASPHALT), REPEAT_2(ASPHALT), WALL
+#define WALL_ROW \
+    PAIR(GRASS), REPEAT_32(PAIR(WALL)), REPEAT_4(PAIR(WALL)), \
+    REPEAT_2(PAIR(WALL)), PAIR(GRASS)
 
-// 1 wall + 8 asphalt + 8 gravel + 62 asphalt + 1 wall.
 #define GRAVEL_ROW \
-    WALL, REPEAT_8(ASPHALT), REPEAT_8(GRAVEL), \
-    REPEAT_32(ASPHALT), REPEAT_16(ASPHALT), REPEAT_8(ASPHALT), \
-    REPEAT_4(ASPHALT), REPEAT_2(ASPHALT), WALL
+    PAIR(GRASS), PAIR(WALL), REPEAT_32(PAIR(GRAVEL)), REPEAT_4(PAIR(GRAVEL)), \
+    PAIR(WALL), PAIR(GRASS)
+
+#define STRAIGHT_ROW \
+    PAIR(GRASS), PAIR(WALL), PAIR(GRAVEL), REPEAT_32(PAIR(ASPHALT)), \
+    REPEAT_2(PAIR(ASPHALT)), PAIR(GRAVEL), PAIR(WALL), PAIR(GRASS)
+
+#define INNER_GRAVEL_ROW \
+    PAIR(GRASS), PAIR(WALL), PAIR(GRAVEL), REPEAT_4(PAIR(ASPHALT)), \
+    REPEAT_2(PAIR(ASPHALT)), REPEAT_16(PAIR(GRAVEL)), REPEAT_4(PAIR(GRAVEL)), \
+    REPEAT_2(PAIR(GRAVEL)), REPEAT_4(PAIR(ASPHALT)), REPEAT_2(PAIR(ASPHALT)), \
+    PAIR(GRAVEL), PAIR(WALL), PAIR(GRASS)
+
+#define INFIELD_ROW \
+    PAIR(GRASS), PAIR(WALL), PAIR(GRAVEL), REPEAT_4(PAIR(ASPHALT)), \
+    REPEAT_2(PAIR(ASPHALT)), PAIR(GRAVEL), REPEAT_16(PAIR(GRASS)), \
+    REPEAT_4(PAIR(GRASS)), PAIR(GRAVEL), REPEAT_4(PAIR(ASPHALT)), \
+    REPEAT_2(PAIR(ASPHALT)), PAIR(GRAVEL), PAIR(WALL), PAIR(GRASS)
 
 const RaceMap test_map = {
     .id = 0,
-
-    // Spawn at (96, 96) facing right.
     .spawn_x = 96,
     .spawn_y = 96,
     .spawn_cos_q8 = 256,
     .spawn_sin_q8 = 0,
 
-    // Left-to-right crossing at X = 144 with 64 <= Y < 128.
     .finish = {
         .axis = GATE_CONSTANT_X,
         .direction = 1,
-        .position = 144,
-        .span_start = 64,
-        .span_end = 128
+        .position = 320,
+        .span_start = 48,
+        .span_end = 144
     },
-    .checkpoint_count = 0,
-
+    .checkpoint_count = 3,
+    .checkpoints = {
+        {
+            .axis = GATE_CONSTANT_Y,
+            .direction = 1,
+            .position = 240,
+            .span_start = 496,
+            .span_end = 592
+        },
+        {
+            .axis = GATE_CONSTANT_X,
+            .direction = -1,
+            .position = 320,
+            .span_start = 336,
+            .span_end = 432
+        },
+        {
+            .axis = GATE_CONSTANT_Y,
+            .direction = -1,
+            .position = 240,
+            .span_start = 48,
+            .span_end = 144
+        }
+    },
     .tiles = {
-        WALL_ROW,  // Row 0
-
-        REPEAT_4(TRACK_ROW), REPEAT_2(TRACK_ROW), TRACK_ROW,  // Rows 1–7
-        REPEAT_4(GRAVEL_ROW),                               // Rows 8–11
-
-        // Rows 12–58
-        REPEAT_32(TRACK_ROW), REPEAT_8(TRACK_ROW),
-        REPEAT_4(TRACK_ROW), REPEAT_2(TRACK_ROW), TRACK_ROW,
-
-        WALL_ROW   // Row 59
+        REPEAT_2(GRASS_ROW),                               // Rows 0–1
+        REPEAT_2(WALL_ROW),                                // Rows 2–3
+        REPEAT_2(GRAVEL_ROW),                              // Rows 4–5
+        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),      // Rows 6–17
+        REPEAT_2(INNER_GRAVEL_ROW),                        // Rows 18–19
+        REPEAT_16(INFIELD_ROW), REPEAT_4(INFIELD_ROW),      // Rows 20–39
+        REPEAT_2(INNER_GRAVEL_ROW),                        // Rows 40–41
+        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),      // Rows 42–53
+        REPEAT_2(GRAVEL_ROW),                              // Rows 54–55
+        REPEAT_2(WALL_ROW),                                // Rows 56–57
+        REPEAT_2(GRASS_ROW)                                // Rows 58–59
     }
 };

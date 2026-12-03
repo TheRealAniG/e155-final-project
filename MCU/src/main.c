@@ -11,11 +11,15 @@
 #define LAB_A6_WIRE     1
 #define LAB_MAP_UPLOAD  2
 
-#define LAB_MODE LAB_DRIVE  // Change this, then rebuild and flash.
+#define LAB_MODE LAB_MAP_UPLOAD  // Upload the map, then drive.
 
 #define BRAKE_PIN      PA10
 #define PHYSICS_DT     0.001f
-#define POSE_INTERVAL  100
+#define POSE_INTERVAL  16  // Send an A5 pose every 16 physics ticks.
+
+#if LAB_MODE != LAB_DRIVE && LAB_MODE != LAB_A6_WIRE && LAB_MODE != LAB_MAP_UPLOAD
+#error "Select a valid LAB_MODE."
+#endif
 
 #if LAB_MODE != LAB_DRIVE
 static uint8_t lab_packet[FPGA_MAP_PACKET_MAX];
@@ -93,7 +97,7 @@ static bool sendAndCheck(size_t length, uint16_t expected_offset,
     return false;
 }
 
-static int testMapUpload(void)
+static int uploadTestMap(void)
 {
     uint16_t sequence = 1;
     uint16_t offset = 0;
@@ -137,16 +141,10 @@ static int testMapUpload(void)
 
 #endif // LAB_MODE == LAB_MAP_UPLOAD
 
-int main(void)
+#if LAB_MODE != LAB_A6_WIRE
+
+static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
 {
-    configureFlash();
-    configureClock();
-
-    initADC();  // Also initializes TIM7 for the SPI driver's CS delays.
-    initSPI(4, 0, 0);
-
-#if LAB_MODE == LAB_DRIVE
-
     gpioEnable(GPIO_PORT_A);
     pinMode(BRAKE_PIN, GPIO_INPUT);
     pinResistor(BRAKE_PIN, GPIO_PULL_UP);
@@ -155,7 +153,7 @@ int main(void)
     initTIM6ADC();
 
     CarState car;
-    initVehiclePhysics(&car, 96.0f, 96.0f, 0.0f);
+    initVehiclePhysics(&car, spawn_x, spawn_y, spawn_heading);
 
     startADC();
     startTIM6ADC();
@@ -183,9 +181,31 @@ int main(void)
             }
         }
     }
+}
+
+#endif
+
+int main(void)
+{
+    configureFlash();
+    configureClock();
+
+    initADC();  // Also initializes TIM7 for the SPI driver's CS delays.
+    initSPI(4, 0, 0);
+
+#if LAB_MODE == LAB_MAP_UPLOAD
+    lab_result = uploadTestMap();
+    if (lab_result == 1) {
+        // Start at the same pose the FPGA displays when the map becomes ready.
+        float heading = atan2f((float)test_map.spawn_sin_q8,
+                               (float)test_map.spawn_cos_q8);
+        driveCar(test_map.spawn_x, test_map.spawn_y, heading);
+    }
+
+#elif LAB_MODE == LAB_DRIVE
+    driveCar(96.0f, 96.0f, 0.0f);
 
 #elif LAB_MODE == LAB_A6_WIRE
-
     static const uint8_t zero_tiles[FPGA_MAP_CHUNK_MAX] = {0};
 
     lab_packet_length = fpgaBuildMapDataPacket(
@@ -198,18 +218,9 @@ int main(void)
     } else {
         lab_result = -1;
     }
-
-#elif LAB_MODE == LAB_MAP_UPLOAD
-
-    lab_result = testMapUpload();
-
-#else
-#error "Select a valid LAB_MODE."
 #endif
 
-#if LAB_MODE != LAB_DRIVE
     for (;;) {
-        // Pause execution in the debugger and inspect the lab variables.
+        // Pause in the debugger to inspect lab_result after a diagnostic or failure.
     }
-#endif
 }

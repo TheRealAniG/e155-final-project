@@ -19,6 +19,8 @@
 
 void initSPI(int br, int cpol, int cpha)
 {
+    DBGMCU->CR &= ~DBGMCU_CR_TRACE_IOEN;  // Release PB3 from SWO
+
     gpioEnable(GPIO_PORT_A);
     gpioEnable(GPIO_PORT_B);
 
