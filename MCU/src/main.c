@@ -1,0 +1,253 @@
+#include <math.h>
+#include <stdbool.h>
+
+#include "STM32L432KC.h"
+#include "InputProcessing.h"
+#include "VehiclePhysics.h"
+#include "FpgaLink.h"
+#include "RaceMap.h"
+
+#define LAB_DRIVE       0
+#define LAB_A6_WIRE     1
+#define LAB_MAP_UPLOAD  2
+
+#define LAB_HUD_TEST    3
+#define LAB_MODE LAB_HUD_TEST
+
+#define BRAKE_PIN      PA10
+#define PHYSICS_DT     0.001f
+#define POSE_INTERVAL  16  // Publish live pose every 16 physics ticks.
+
+#if LAB_MODE < LAB_DRIVE || LAB_MODE > LAB_HUD_TEST
+#error "Select a valid LAB_MODE."
+#endif
+
+#if LAB_MODE != LAB_DRIVE
+static uint8_t lab_packet[FPGA_MAP_PACKET_MAX];
+static volatile size_t lab_packet_length;
+static volatile int lab_result;
+#endif
+
+#if LAB_MODE == LAB_MAP_UPLOAD || LAB_MODE == LAB_HUD_TEST
+
+#define STATUS_SIZE         32u
+#define STATUS_CRC_OFFSET   30u
+#define STATUS_POLL_LIMIT   20u
+
+static uint8_t lab_status[STATUS_SIZE];
+static volatile uint8_t lab_command;
+static volatile uint16_t lab_sequence;
+static volatile uint16_t lab_expected_offset;
+
+static uint16_t readBE16(const uint8_t *bytes)
+{
+    return (uint16_t)(((uint16_t)bytes[0] << 8) | bytes[1]);
+}
+
+static bool statusCrcMatches(const uint8_t *status)
+{
+    uint16_t crc = 0xFFFFu;
+
+    for (size_t i = 0; i < STATUS_CRC_OFFSET; i++) {
+        crc ^= (uint16_t)status[i] << 8;
+
+        for (unsigned int bit = 0; bit < 8; bit++) {
+            if (crc & 0x8000u) {
+                crc = (uint16_t)((crc << 1) ^ 0x1021u);
+            } else {
+                crc = (uint16_t)(crc << 1);
+            }
+        }
+    }
+
+    return crc == readBE16(&status[STATUS_CRC_OFFSET]);
+}
+
+static bool sendAndCheck(size_t length, uint16_t expected_offset,
+                         uint8_t expected_state)
+{
+    lab_packet_length = length;
+    lab_expected_offset = expected_offset;
+
+    if (length == 0) {
+        return false;
+    }
+
+    lab_command = lab_packet[1];
+    lab_sequence = readBE16(&lab_packet[2]);
+    spiWriteBuffer(lab_packet, length);
+
+    for (unsigned int attempt = 0; attempt < STATUS_POLL_LIMIT; attempt++) {
+        // Give the FPGA time to process the map command.
+        delay_micros(TIM7, 1000);
+        spiReadBuffer(0xA7, lab_status, sizeof(lab_status));
+
+        if (lab_status[0] == 0x5A &&
+            lab_status[1] == 0x01 &&
+            statusCrcMatches(lab_status) &&
+            lab_status[2] == expected_state &&
+            lab_status[3] == lab_command &&
+            readBE16(&lab_status[4]) == lab_sequence &&
+            readBE16(&lab_status[6]) == expected_offset &&
+            lab_status[8] == 0 &&
+            lab_status[9] == test_map.id) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static int uploadTestMap(void)
+{
+    uint16_t sequence = 1;
+    uint16_t offset = 0;
+
+    size_t length = fpgaBuildMapBeginPacket(
+        lab_packet, sizeof(lab_packet), sequence, &test_map
+    );
+    if (!sendAndCheck(length, 0, 1)) {  // RECEIVING
+        return -1;
+    }
+    sequence++;
+
+    while (offset < MAP_TILE_COUNT) {
+        uint16_t remaining = MAP_TILE_COUNT - offset;
+        uint8_t count = (remaining > FPGA_MAP_CHUNK_MAX)
+                      ? FPGA_MAP_CHUNK_MAX
+                      : (uint8_t)remaining;
+        uint16_t next_offset = offset + count;
+
+        length = fpgaBuildMapDataPacket(
+            lab_packet, sizeof(lab_packet), sequence, offset,
+            &test_map.tiles[offset], count
+        );
+        if (!sendAndCheck(length, next_offset, 1)) {  // RECEIVING
+            return -2;
+        }
+
+        offset = next_offset;
+        sequence++;
+    }
+
+    length = fpgaBuildMapCommitPacket(
+        lab_packet, sizeof(lab_packet), sequence
+    );
+    if (!sendAndCheck(length, MAP_TILE_COUNT, 2)) {  // READY
+        return -3;
+    }
+
+    return 1;
+}
+
+#endif // LAB_MODE == LAB_MAP_UPLOAD
+
+#if LAB_MODE != LAB_A6_WIRE
+
+static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
+{
+    gpioEnable(GPIO_PORT_A);
+    pinMode(BRAKE_PIN, GPIO_INPUT);
+    pinResistor(BRAKE_PIN, GPIO_PULL_UP);
+
+    initDMA();
+    initTIM6ADC();
+
+    CarState car;
+    initVehiclePhysics(&car, spawn_x, spawn_y, spawn_heading);
+
+    startADC();
+    startTIM6ADC();
+    delay_micros(TIM7, 10000);
+
+    unsigned int update_count = 0;
+#if LAB_MODE == LAB_HUD_TEST
+    FpgaRaceDisplay hud = {
+        .mapId = test_map.id, .nextGate = 1,
+        .splitGate = UINT8_MAX, .splitMs = UINT32_MAX
+    };
+    uint16_t displaySequence = 0;
+#endif
+
+    for (;;) {
+        if (tim6UpdateReady()) {
+            bool brake_pressed = digitalRead(BRAKE_PIN) == 0;
+            ControlInputs inputs = processInputs(
+                adcValues[0], adcValues[1], adcValues[2], brake_pressed
+            );
+
+            updateVehiclePhysics(&car, &inputs, PHYSICS_DT);
+
+#if LAB_MODE == LAB_HUD_TEST
+            // Script crossings so the HUD can be checked even with the car parked.
+            ++hud.elapsedMs;
+            if (hud.nextGate == 1 && hud.elapsedMs >= 4250u) {
+                hud.splitGate = 1; hud.nextGate = 2;
+                hud.splitMs = hud.elapsedMs; ++hud.eventSeq;
+            } else if (hud.nextGate == 2 && hud.elapsedMs >= 10750u) {
+                hud.splitGate = 2; hud.nextGate = 3;
+                hud.splitMs = hud.elapsedMs; ++hud.eventSeq;
+            }
+#endif
+            if (++update_count >= POSE_INTERVAL) {
+                update_count = 0;
+#if LAB_MODE == LAB_HUD_TEST
+                hud.x = (int16_t)car.x;
+                hud.y = (int16_t)car.y;
+                hud.cosQ8 = (int16_t)(cosf(car.heading) * 256.0f);
+                hud.sinQ8 = (int16_t)(sinf(car.heading) * 256.0f);
+                fpgaSendRaceDisplay(displaySequence++, &hud);
+#else
+                fpgaSendCarState(
+                    (int16_t)car.x,
+                    (int16_t)car.y,
+                    (int16_t)(cosf(car.heading) * 256.0f),
+                    (int16_t)(sinf(car.heading) * 256.0f)
+                );
+#endif
+            }
+        }
+    }
+}
+
+#endif
+
+int main(void)
+{
+    configureFlash();
+    configureClock();
+
+    initADC();  // Also initializes TIM7 for the SPI driver's CS delays.
+    initSPI(4, 0, 0);
+
+#if LAB_MODE == LAB_MAP_UPLOAD || LAB_MODE == LAB_HUD_TEST
+    lab_result = uploadTestMap();
+    if (lab_result == 1) {
+        // Start at the same pose the FPGA displays when the map becomes ready.
+        float heading = atan2f((float)test_map.spawn_sin_q8,
+                               (float)test_map.spawn_cos_q8);
+        driveCar(test_map.spawn_x, test_map.spawn_y, heading);
+    }
+
+#elif LAB_MODE == LAB_DRIVE
+    driveCar(96.0f, 96.0f, 0.0f);
+
+#elif LAB_MODE == LAB_A6_WIRE
+    static const uint8_t zero_tiles[FPGA_MAP_CHUNK_MAX] = {0};
+
+    lab_packet_length = fpgaBuildMapDataPacket(
+        lab_packet, sizeof(lab_packet), 2, 0, zero_tiles, sizeof(zero_tiles)
+    );
+
+    if (lab_packet_length != 0) {
+        spiWriteBuffer(lab_packet, lab_packet_length);
+        lab_result = 1;
+    } else {
+        lab_result = -1;
+    }
+#endif
+
+    for (;;) {
+        // Pause in the debugger to inspect lab_result after a diagnostic or failure.
+    }
+}
