@@ -220,6 +220,7 @@ module tb_fpga_top;
 
         displayed_pixel(256,228,12'h112); // first stroke of Digikart
         displayed_pixel(268,228,12'hfff); // inter-character space
+        displayed_pixel(256,244,12'h112); // bottom stroke of D with the race HUD disabled
         // Exercise the real top-level receiver/mux while a frame is visible.
         wait (dut.visible);
         frame_x = dut.car_center_x; frame_y = dut.car_center_y;

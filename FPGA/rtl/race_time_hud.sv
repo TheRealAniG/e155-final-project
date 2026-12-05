@@ -62,7 +62,7 @@ module race_time_hud (
     always_ff @(posedge clk) begin
         coverage <= {coverage[1:0], (demo_title && sx>=256 && sx<384 && sy>=224 && sy<256) || enable && ((sx>=16 && sx<96 && sy>=0 && sy<32)
                                     || (record_panel && sy>=0 && sy<32))};
-        split_color <= {split_color[1:0],split_row};
+        split_color <= {split_color[1:0],enable && split_row};
         faster_color <= {faster_color[1:0],ahead};
         // x=16 starts at character cell 2 modulo 16.
         case (sx[6:3] - (record_panel ? 4'd2 : 4'd0))
