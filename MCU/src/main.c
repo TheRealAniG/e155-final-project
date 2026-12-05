@@ -68,7 +68,7 @@ static bool statusCrcMatches(const uint8_t *status)
     return crc == readBE16(&status[STATUS_CRC_OFFSET]);
 }
 
-static bool sendAndCheck(size_t length, uint16_t expected_offset,
+static bool sendAndCheck(uint8_t mapId, size_t length, uint16_t expected_offset,
                          uint8_t expected_state)
 {
     lab_packet_length = length;
@@ -97,7 +97,7 @@ static bool sendAndCheck(size_t length, uint16_t expected_offset,
             readBE16(&lab_status[4]) == lab_sequence &&
             readBE16(&lab_status[6]) == expected_offset &&
             lab_status[8] == 0 &&
-            lab_status[9] == test_map.id) {
+            lab_status[9] == mapId) {
             return true;
         }
     }
@@ -105,15 +105,15 @@ static bool sendAndCheck(size_t length, uint16_t expected_offset,
     return false;
 }
 
-static int uploadTestMap(void)
+static int uploadMap(const RaceMap *map)
 {
     uint16_t sequence = 1;
     uint16_t offset = 0;
 
     size_t length = fpgaBuildMapBeginPacket(
-        lab_packet, sizeof(lab_packet), sequence, &test_map
+        lab_packet, sizeof(lab_packet), sequence, map
     );
-    if (!sendAndCheck(length, 0, 1)) {  // RECEIVING
+    if (!sendAndCheck(map->id, length, 0, 1)) {  // RECEIVING
         return -1;
     }
     sequence++;
@@ -127,9 +127,9 @@ static int uploadTestMap(void)
 
         length = fpgaBuildMapDataPacket(
             lab_packet, sizeof(lab_packet), sequence, offset,
-            &test_map.tiles[offset], count
+            &map->tiles[offset], count
         );
-        if (!sendAndCheck(length, next_offset, 1)) {  // RECEIVING
+        if (!sendAndCheck(map->id, length, next_offset, 1)) {  // RECEIVING
             return -2;
         }
 
@@ -140,7 +140,7 @@ static int uploadTestMap(void)
     length = fpgaBuildMapCommitPacket(
         lab_packet, sizeof(lab_packet), sequence
     );
-    if (!sendAndCheck(length, MAP_TILE_COUNT, 2)) {  // READY
+    if (!sendAndCheck(map->id, length, MAP_TILE_COUNT, 2)) {  // READY
         return -3;
     }
 
@@ -165,7 +165,7 @@ static void scoreLap(FpgaRaceDisplay *hud, const uint32_t *checkpoints,
 
 #if LAB_MODE != LAB_A6_WIRE
 
-static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
+static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spawn_heading)
 {
     gpioEnable(GPIO_PORT_A);
     pinMode(BRAKE_PIN, GPIO_INPUT);
@@ -184,7 +184,7 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
     unsigned int update_count = 0;
 #if LAB_MODE == LAB_HUD_TEST
     FpgaRaceDisplay hud = {
-        .mapId = test_map.id, .nextGate = 0,
+        .mapId = map->id, .nextGate = 0,
         .lastLapMs = UINT32_MAX, .bestLapMs = UINT32_MAX,
         .splitGate = UINT8_MAX, .splitMs = UINT32_MAX
     };
@@ -203,16 +203,16 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
 #if LAB_MODE == LAB_HUD_TEST
             float oldX = car.x, oldY = car.y;
             if (waitForRelease && inputs.throttle <= 0.05f) waitForRelease = false;
-            if (!waitForRelease) updateMapPhysics(&car, &inputs, PHYSICS_DT, &test_map);
+            if (!waitForRelease) updateMapPhysics(&car, &inputs, PHYSICS_DT, map);
             if (hud.running) ++hud.elapsedMs;
-            const RaceGate *gate = hud.nextGate ? &test_map.checkpoints[hud.nextGate-1] : &test_map.finish;
+            const RaceGate *gate = hud.nextGate ? &map->checkpoints[hud.nextGate-1] : &map->finish;
             if (crossedGate(gate, oldX, oldY, car.x, car.y)) {
                 if (!hud.running) {
                     hud.running = 1;
                     hud.completedLaps = 0;
                     hud.splitGate = UINT8_MAX;
                     hud.splitMs = UINT32_MAX;
-                    hud.nextGate = test_map.checkpoint_count ? 1 : 0;
+                    hud.nextGate = map->checkpoint_count ? 1 : 0;
                 } else {
                     hud.splitGate = hud.nextGate;
                     hud.splitMs = UINT32_MAX;
@@ -224,9 +224,9 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
                     ++hud.eventSeq;
                     if (hud.nextGate) {
                         checkpoints[hud.nextGate-1] = hud.elapsedMs;
-                        hud.nextGate = hud.nextGate == test_map.checkpoint_count ? 0 : hud.nextGate+1;
+                        hud.nextGate = hud.nextGate == map->checkpoint_count ? 0 : hud.nextGate+1;
                     } else {
-                        scoreLap(&hud, checkpoints, bestCheckpoints, test_map.checkpoint_count);
+                        scoreLap(&hud, checkpoints, bestCheckpoints, map->checkpoint_count);
                         hud.elapsedMs = 0;
                         hud.completedLaps = 1;
                         hud.running = 0;
@@ -276,16 +276,17 @@ int main(void)
     initSPI(4, 0, 0);
 
 #if LAB_MODE == LAB_MAP_UPLOAD || LAB_MODE == LAB_HUD_TEST
-    lab_result = uploadTestMap();
+    const RaceMap *map = &raceMaps[MAP_HAIRPIN];
+    lab_result = uploadMap(map);
     if (lab_result == 1) {
         // Start at the same pose the FPGA displays when the map becomes ready.
-        float heading = atan2f((float)test_map.spawn_sin_q8,
-                               (float)test_map.spawn_cos_q8);
-        driveCar(test_map.spawn_x, test_map.spawn_y, heading);
+        float heading = atan2f((float)map->spawn_sin_q8,
+                               (float)map->spawn_cos_q8);
+        driveCar(map, map->spawn_x, map->spawn_y, heading);
     }
 
 #elif LAB_MODE == LAB_DRIVE
-    driveCar(96.0f, 96.0f, 0.0f);
+    driveCar(NULL, 96.0f, 96.0f, 0.0f);
 
 #elif LAB_MODE == LAB_A6_WIRE
     static const uint8_t zero_tiles[FPGA_MAP_CHUNK_MAX] = {0};
