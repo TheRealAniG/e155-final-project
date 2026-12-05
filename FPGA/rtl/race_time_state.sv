@@ -6,6 +6,8 @@ module race_time_state (
     output logic [7:0] payload_address,
     output logic active,
     output logic [41:0] pose,
+    output logic ghost_visible,
+    output logic [9:0] ghost_x, ghost_y,
     output logic [19:0] lap_digits, delta_digits, // packed BCD seconds xxx.xx
     input logic record_row,
     output logic [19:0] record_digits,
@@ -63,6 +65,7 @@ module race_time_state (
     always_ff @(posedge clk) begin
         if (!reset_n || !map_ready) begin
             scanning <= 0;
+            ghost_visible <= 0;
             active <= 0;
             split_visible <= 0;
         end else if (vblank_tick && snapshot_valid) begin
@@ -94,6 +97,11 @@ module race_time_state (
                         10: pose[9:8] <= field[1:0];
                         11: pose[7:0] <= field;
                         26: begin split_gate <= field[3:0]; split_visible <= field != 8'hff; end
+                        33: ghost_visible <= field == 1;
+                        34: ghost_x[9:8] <= field[1:0];
+                        35: ghost_x[7:0] <= field;
+                        36: ghost_y[9:8] <= field[1:0];
+                        37: ghost_y[7:0] <= field;
                         46: begin ahead <= field[0]; active <= 1; end
                         default: ;
                     endcase

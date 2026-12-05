@@ -188,6 +188,10 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
         .lastLapMs = UINT32_MAX, .bestLapMs = UINT32_MAX,
         .splitGate = UINT8_MAX, .splitMs = UINT32_MAX
     };
+    // Stationary rendering test. Both current circuits launch facing up.
+    hud.ghostVisible = 1;
+    hud.ghostX = (map->finish.span_start + map->finish.span_end) / 2;
+    hud.ghostY = map->finish.position - 32;
     uint16_t displaySequence = 0;
     uint32_t checkpoints[MAP_MAX_CHECKPOINTS], bestCheckpoints[MAP_MAX_CHECKPOINTS];
     bool waitForRelease = false;

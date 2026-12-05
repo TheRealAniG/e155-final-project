@@ -2,6 +2,7 @@
 module race_scene #(
     parameter BITMAP = "car.mem",
     parameter PALETTE = "car_palette.mem",
+    parameter GHOST_PALETTE = "../../assets/ghost_palette.mem",
     parameter MAP_FILE = "../../assets/maps/rectangle.mem",
     parameter bit UPLOAD_SUPPORT = 0,
     parameter UPLOAD_PALETTE = "../../assets/maps/palette_v1.mem"
@@ -9,6 +10,8 @@ module race_scene #(
     input logic clk_pix, visible,
     input logic signed [10:0] sx, sy, car_center_x, car_center_y,
     input logic signed [9:0] cos_q8, sin_q8,
+    input logic ghost_visible,
+    input logic [9:0] ghost_x, ghost_y,
     input logic uploaded_mode, uploaded_blank, reset_n, uploaded_metadata_load,
     input logic [7:0] uploaded_tile,
     input logic [719:0] uploaded_metadata,
@@ -73,6 +76,20 @@ module race_scene #(
         .rgb(car_rgb)
     );
 
+    logic ghost_pixel;
+    logic [23:0] ghost_rgb;
+    if (UPLOAD_SUPPORT) begin : GHOST
+        car_sprite #(.BITMAP(BITMAP), .PALETTE(GHOST_PALETTE), .FACING_UP(1)) sprite (
+            .clk_pix(clk_pix), .sx(sx), .sy(sy),
+            .car_center_x({1'b0,ghost_x}), .car_center_y({1'b0,ghost_y}),
+            .cos_q8(10'sd0), .sin_q8(-10'sd256),
+            .opaque(ghost_pixel), .rgb(ghost_rgb)
+        );
+    end else begin
+        assign ghost_pixel = 0;
+        assign ghost_rgb = 0;
+    end
+
     //Checkpoint arches
     checkpoint_arches i_CHECKPOINT_ARCHES (
         .sx(sx),
@@ -113,6 +130,7 @@ module race_scene #(
         if (!visible_q[3]) rgb = 24'h000000;
         else if (arch_opaque_q[3]) rgb = arch_rgb_q[3];
         else if (opaque) rgb = car_rgb;
+        else if (map_mode && ghost_visible && ghost_pixel) rgb = ghost_rgb;
         else rgb = background_q[3];
     end
 endmodule

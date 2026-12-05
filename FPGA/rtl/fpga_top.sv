@@ -4,6 +4,7 @@ module fpga_top #(
     parameter int RGB_BITS = 4,
     parameter BITMAP = "../assets/car.mem",
     parameter PALETTE = "../assets/car_palette.mem",
+    parameter GHOST_PALETTE = "../assets/ghost_palette.mem",
     parameter MAP_FILE = "../assets/maps/rectangle.mem",
     parameter UPLOAD_PALETTE = "../assets/maps/palette_v1.mem"
 ) (
@@ -28,6 +29,8 @@ module fpga_top #(
     wire display_packet = command_code == 8'h20;
     wire time_reading, time_active, split_visible, split_ahead, hud_opaque;
     wire [41:0] display_pose;
+    wire ghost_visible;
+    wire [9:0] ghost_x, ghost_y;
     wire [19:0] lap_digits, delta_digits, record_digits;
     wire record_row;
     wire [3:0] split_gate;
@@ -151,6 +154,7 @@ module fpga_top #(
         .map_id(uploaded_map_id), .start(command_valid && display_packet),
         .reading(time_reading), .payload_address(time_payload_address), .payload_data(payload_data),
         .vblank_tick(vblank_tick), .active(time_active), .pose(display_pose),
+        .ghost_visible(ghost_visible), .ghost_x(ghost_x), .ghost_y(ghost_y),
         .record_row(record_row), .record_digits(record_digits), .lap_digits(lap_digits), .delta_digits(delta_digits), .split_gate(split_gate),
         .split_visible(split_visible), .ahead(split_ahead)
     );
@@ -176,7 +180,7 @@ module fpga_top #(
     //Track, car, finish line, and checkpoint arches
     race_scene #(
         .BITMAP(BITMAP),
-        .PALETTE(PALETTE),
+        .PALETTE(PALETTE), .GHOST_PALETTE(GHOST_PALETTE),
         .MAP_FILE(MAP_FILE), .UPLOAD_SUPPORT(1), .UPLOAD_PALETTE(UPLOAD_PALETTE)
     ) i_RACE_SCENE (
         .clk_pix(clk_pix),
@@ -185,6 +189,7 @@ module fpga_top #(
         .sy(sy),
         .car_center_x(time_active ? display_pose[41:31] : car_center_x),
         .car_center_y(time_active ? display_pose[30:20] : car_center_y),
+        .ghost_visible(time_active && ghost_visible), .ghost_x(ghost_x), .ghost_y(ghost_y),
         .cos_q8(time_active ? display_pose[19:10] : cos_q8),
         .sin_q8(time_active ? display_pose[9:0] : sin_q8),
         .uploaded_mode(uploaded_mode), .uploaded_blank(uploaded_blank),
