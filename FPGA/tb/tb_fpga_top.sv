@@ -167,6 +167,8 @@ module tb_fpga_top;
             $fatal(1,"DISPLAY_STATE time, split, or pose mismatch");
         displayed_pixel(16,2,12'h112); // first stroke of LAP
         displayed_pixel(16,18,12'h063); // finish delta ahead
+        displayed_pixel(544,2,12'h112); // B of BEST, aligned with LAP
+        displayed_pixel(544,18,12'h112); // L of LAST
         command_header('h13,41,0);send_command(0);wait_ack(41,'h13,0,0);
         wait(dut.uploaded_blank);
         repeat(8)@(posedge clk_pix);#1;

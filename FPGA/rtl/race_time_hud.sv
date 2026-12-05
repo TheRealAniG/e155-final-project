@@ -5,7 +5,7 @@ module race_time_hud (
     input logic signed [10:0] sx, sy,
     input logic [3:0] split_gate,
     input logic [19:0] lap_digits, delta_digits, record_digits,
-    output logic [2:0] record_row,
+    output logic record_row,
     output logic opaque,
     output logic [23:0] rgb
 );
@@ -47,8 +47,8 @@ module race_time_hud (
         endcase
     endfunction
 
-    wire record_panel = sy>=192 && sy<272;
-    assign record_row = sy[6:4] - 3'd4;
+    wire record_panel = sx>=544 && sx<624;
+    assign record_row = !sy[4];
     wire split_row = !record_panel && sy[4];
     wire [19:0] digits = record_panel ? record_digits : split_row ? delta_digits : lap_digits;
     function automatic logic [4:0] numeral(input logic [3:0] digit);
@@ -61,17 +61,17 @@ module race_time_hud (
     logic [2:0] coverage, split_color, faster_color, glyph_row;
     always_ff @(posedge clk) begin
         coverage <= {coverage[1:0], (demo_title && sx>=256 && sx<384 && sy>=224 && sy<256) || enable && ((sx>=16 && sx<96 && sy>=0 && sy<32)
-                                    || (sx>=272 && sx<352 && record_panel))};
+                                    || (record_panel && sy>=0 && sy<32))};
         split_color <= {split_color[1:0],split_row};
         faster_color <= {faster_color[1:0],ahead};
         // x=16 starts at character cell 2 modulo 16.
-        case (sx[6:3])
-            2: character <= record_panel ? (record_row==0 ? L : record_row==1 ? B : R)
+        case (sx[6:3] - (record_panel ? 4'd2 : 4'd0))
+            2: character <= record_panel ? (record_row ? B : L)
                                          : split_row ? (split_gate==0 ? F : C) : L;
-            3: character <= record_panel ? (record_row==0 ? A : record_row==1 ? E : {2'b0,record_row}-1'b1)
+            3: character <= record_panel ? (record_row ? E : A)
                                          : split_row ? (split_gate==0 ? SPACE : {1'b0,split_gate}) : A;
-            4: character <= record_panel ? (record_row<2 ? S : SPACE) : split_row ? SPACE : P;
-            5: character <= record_panel ? (record_row<2 ? T : SPACE)
+            4: character <= record_panel ? S : split_row ? SPACE : P;
+            5: character <= record_panel ? T
                                          : split_row && digits[3:0]!=15 ? (ahead ? MINUS : PLUS) : SPACE;
             6: character <= numeral(digits[19:16]);
             7: character <= numeral(digits[15:12]);

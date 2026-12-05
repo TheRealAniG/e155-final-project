@@ -1,99 +1,84 @@
-// RaceMap.c
-// Rectangle demo map from FPGA/assets/maps/rectangle.mem.
-// Each 16-pixel demo tile becomes a 2x2 block of 8-pixel upload tiles.
-
+// Clockwise double-hairpin circuit. One symbol is one 8x8 upload tile.
 #include "RaceMap.h"
 
-#define TILE(color_id, terrain) (((color_id) << 2) | (terrain))
-
-#define ASPHALT TILE(0, TERRAIN_TRACK)
-#define GRASS   TILE(1, TERRAIN_GRASS)
-#define GRAVEL  TILE(2, TERRAIN_GRAVEL)
-#define WALL    TILE(5, TERRAIN_WALL)  // Blue for both demo wall colors.
-
-#define PAIR(tile) tile, tile
-#define REPEAT_2(...)  __VA_ARGS__, __VA_ARGS__
-#define REPEAT_4(...)  REPEAT_2(__VA_ARGS__), REPEAT_2(__VA_ARGS__)
-#define REPEAT_8(...)  REPEAT_4(__VA_ARGS__), REPEAT_4(__VA_ARGS__)
-#define REPEAT_16(...) REPEAT_8(__VA_ARGS__), REPEAT_8(__VA_ARGS__)
-#define REPEAT_32(...) REPEAT_16(__VA_ARGS__), REPEAT_16(__VA_ARGS__)
-
-#define GRASS_ROW \
-    REPEAT_32(PAIR(GRASS)), REPEAT_8(PAIR(GRASS))
-
-#define WALL_ROW \
-    PAIR(GRASS), REPEAT_32(PAIR(WALL)), REPEAT_4(PAIR(WALL)), \
-    REPEAT_2(PAIR(WALL)), PAIR(GRASS)
-
-#define GRAVEL_ROW \
-    PAIR(GRASS), PAIR(WALL), REPEAT_32(PAIR(GRAVEL)), REPEAT_4(PAIR(GRAVEL)), \
-    PAIR(WALL), PAIR(GRASS)
-
-#define STRAIGHT_ROW \
-    PAIR(GRASS), PAIR(WALL), PAIR(GRAVEL), REPEAT_32(PAIR(ASPHALT)), \
-    REPEAT_2(PAIR(ASPHALT)), PAIR(GRAVEL), PAIR(WALL), PAIR(GRASS)
-
-#define INNER_GRAVEL_ROW \
-    PAIR(GRASS), PAIR(WALL), PAIR(GRAVEL), REPEAT_4(PAIR(ASPHALT)), \
-    REPEAT_2(PAIR(ASPHALT)), REPEAT_16(PAIR(GRAVEL)), REPEAT_4(PAIR(GRAVEL)), \
-    REPEAT_2(PAIR(GRAVEL)), REPEAT_4(PAIR(ASPHALT)), REPEAT_2(PAIR(ASPHALT)), \
-    PAIR(GRAVEL), PAIR(WALL), PAIR(GRASS)
-
-#define INFIELD_ROW \
-    PAIR(GRASS), PAIR(WALL), PAIR(GRAVEL), REPEAT_4(PAIR(ASPHALT)), \
-    REPEAT_2(PAIR(ASPHALT)), PAIR(GRAVEL), REPEAT_16(PAIR(GRASS)), \
-    REPEAT_4(PAIR(GRASS)), PAIR(GRAVEL), REPEAT_4(PAIR(ASPHALT)), \
-    REPEAT_2(PAIR(ASPHALT)), PAIR(GRAVEL), PAIR(WALL), PAIR(GRASS)
+#define TILE(color, terrain) (((color) << 2) | (terrain))
+#define A TILE(0, TERRAIN_TRACK)
+#define G TILE(1, TERRAIN_GRASS)
+#define S TILE(2, TERRAIN_GRAVEL)
+#define R TILE(3, TERRAIN_WALL)
+#define W TILE(4, TERRAIN_WALL)
 
 const RaceMap test_map = {
-    .id = 0,
-    .spawn_x = 96,
-    .spawn_y = 128,
-    .spawn_cos_q8 = 256,
-    .spawn_sin_q8 = 0,
-
-    .finish = {
-        .axis = GATE_CONSTANT_X,
-        .direction = 1,
-        .position = 320,
-        .span_start = 80,
-        .span_end = 176
-    },
+    .id = 1,
+    .spawn_x = 52, .spawn_y = 412,
+    .spawn_cos_q8 = 0, .spawn_sin_q8 = -256,
+    .finish = {GATE_CONSTANT_Y, -1, 216, 8, 96},
     .checkpoint_count = 3,
     .checkpoints = {
-        {
-            .axis = GATE_CONSTANT_Y,
-            .direction = 1,
-            .position = 240,
-            .span_start = 496,
-            .span_end = 592
-        },
-        {
-            .axis = GATE_CONSTANT_X,
-            .direction = -1,
-            .position = 320,
-            .span_start = 336,
-            .span_end = 432
-        },
-        {
-            .axis = GATE_CONSTANT_Y,
-            .direction = -1,
-            .position = 240,
-            .span_start = 48,
-            .span_end = 144
-        }
+        {GATE_CONSTANT_X,  1, 320,  40, 128},
+        {GATE_CONSTANT_Y,  1, 272, 544, 632},
+        {GATE_CONSTANT_X, -1, 320, 200, 288}
     },
     .tiles = {
-        REPEAT_4(GRASS_ROW), REPEAT_2(GRASS_ROW),
-        REPEAT_2(WALL_ROW),
-        REPEAT_2(GRAVEL_ROW),
-        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),
-        REPEAT_2(INNER_GRAVEL_ROW),
-        REPEAT_16(INFIELD_ROW),
-        REPEAT_2(INNER_GRAVEL_ROW),
-        REPEAT_8(STRAIGHT_ROW), REPEAT_4(STRAIGHT_ROW),
-        REPEAT_2(GRAVEL_ROW),
-        REPEAT_2(WALL_ROW),
-        REPEAT_2(GRASS_ROW)
+        G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,
+        G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,
+        G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,
+        G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,
+        S,S,S,S,S,W,R,R,W,W,R,R,W,W,R,R,W,W,R,S,S,S,S,S,W,W,R,R,W,W,R,R,W,W,R,R,W,W,S,S,S,S,S,R,W,W,R,R,W,W,R,R,W,W,R,R,W,S,S,S,S,S,R,R,W,W,R,R,W,W,R,R,W,W,R,R,S,S,S,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,W,W,R,R,W,W,R,S,S,S,S,S,W,W,R,R,W,W,R,R,W,W,R,R,W,W,S,S,S,S,S,R,W,W,R,R,W,W,R,R,W,W,R,R,W,S,S,S,S,S,R,R,W,W,R,R,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,R,R,W,W,S,S,S,S,S,R,W,W,R,R,W,W,R,R,W,W,R,R,W,W,W,W,W,W,W,W,W,W,W,W,W,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,R,W,W,R,R,W,W,R,R,W,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,
+        S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,
+        R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,S,A,A,A,A,A,A,A,A,A,A,A,S,G,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,W,W,R,R,W,W,R,R,S,S,R,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,W,R,R,W,W,R,R,W,W,R,R,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,W,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,R,G,G,G,G,G,G,G,G,G,G,W,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,A,S,
+        W,S,S,S,S,S,R,R,W,W,R,R,W,W,R,R,W,W,R,R,S,S,R,R,R,R,R,R,R,R,R,R,R,R,R,G,G,G,G,G,G,G,G,G,G,W,R,R,W,W,R,S,S,S,S,S,W,W,R,R,W,W,R,R,W,W,R,R,R,R,R,R,R,R,R,R,R,R,R,R,
     }
 };

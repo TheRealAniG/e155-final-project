@@ -116,9 +116,8 @@ void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
     payload[26] = state->splitGate;
     writeU32BE(payload + 27, state->splitMs);
     writeU16BE(payload + 31, state->eventSeq);
-    payload[33] = state->topCount;
-    for (unsigned i = 0; i < 3; ++i)
-        writeU32BE(payload + 34 + 4*i, state->topMs[i]);
+    // The wire format reserves three leaderboard slots. Single-lap mode leaves them empty.
+    memset(payload + 34, 0xff, 12);
     payload[46] = state->ahead; // Sign of the magnitude at offset 27.
     writeU16BE(packet + CRC_OFFSET, crc16CcittFalse(packet, CRC_OFFSET));
     spiWriteBuffer(packet, sizeof(packet));

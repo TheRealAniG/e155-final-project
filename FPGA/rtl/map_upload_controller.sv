@@ -24,7 +24,7 @@ module map_upload_controller (
 );
     typedef enum logic [3:0] {WAIT_COMMAND, READ_WAIT, READ_CAPTURE,
         SELECT_GATE, CHECK_GATE, VALIDATE_BEGIN, VALIDATE_DATA,
-        VERIFY_WAIT, VERIFY_CAPTURE, WAIT_COMMIT, WAIT_BEGIN_BLANK} state_t;
+        VERIFY_WAIT, VERIFY_CAPTURE, VERIFY_RESULT, WAIT_COMMIT, WAIT_BEGIN_BLANK} state_t;
     typedef enum logic [2:0] {BEGIN_BYTES, DATA_HEADER, DATA_BYTES, SAVE_REPLAY, CHECK_REPLAY, INSTALL_BEGIN} read_kind_t;
     state_t state;
     read_kind_t read_kind;
@@ -253,10 +253,13 @@ module map_upload_controller (
                 VERIFY_CAPTURE: begin
                     verify_crc <= crc_next;
                     if (verify_index == 4799) begin
-                        map_crc <= crc_next;
-                        if (crc_next != map_metadata[591:576]) begin map_state <= 3; reject(7); end
-                        else state <= WAIT_COMMIT;
+                        state <= VERIFY_RESULT;
                     end else begin verify_index <= verify_index + 1'b1; state <= VERIFY_WAIT; end
+                end
+                VERIFY_RESULT: begin
+                    map_crc <= verify_crc;
+                    if (verify_crc != map_metadata[591:576]) begin map_state <= 3; reject(7); end
+                    else state <= WAIT_COMMIT;
                 end
                 WAIT_COMMIT: begin
                     if (op_code == 8'h13) acknowledge();

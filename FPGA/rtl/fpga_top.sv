@@ -29,7 +29,7 @@ module fpga_top #(
     wire time_reading, time_active, split_visible, split_ahead, hud_opaque;
     wire [41:0] display_pose;
     wire [19:0] lap_digits, delta_digits, record_digits;
-    wire [2:0] record_row;
+    wire record_row;
     wire [3:0] split_gate;
     wire [23:0] hud_rgb;
     assign payload_address = time_reading ? time_payload_address : map_payload_address;

@@ -7,7 +7,7 @@ module race_time_state (
     output logic active,
     output logic [41:0] pose,
     output logic [19:0] lap_digits, delta_digits, // packed BCD seconds xxx.xx
-    input logic [2:0] record_row,
+    input logic record_row,
     output logic [19:0] record_digits,
     output logic [3:0] split_gate,
     output logic split_visible, ahead
@@ -51,7 +51,7 @@ module race_time_state (
     logic [19:0] binary_ms;
     logic [23:0] bcd, adjusted;
     wire [19:0] digits = (&milliseconds) ? 20'hfffff : bcd[23:4];
-    logic [19:0] records [0:4];
+    logic [19:0] records [0:1];
     assign record_digits = records[record_row];
 
     always_comb begin
@@ -112,9 +112,6 @@ module race_time_state (
                     21: records[0] <= digits;
                     25: records[1] <= digits;
                     30: delta_digits <= digits;
-                    37: records[2] <= digits;
-                    41: records[3] <= digits;
-                    45: records[4] <= digits;
                     default: ;
                 endcase
             end
