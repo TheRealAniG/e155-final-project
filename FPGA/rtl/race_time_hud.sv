@@ -2,6 +2,8 @@
 // Infield rows: "LAP xxx.xx" and "C1 -xxx.xx" (F at the finish).
 module race_time_hud (
     input logic clk, enable, demo_title, split_visible, ahead,
+    input logic menu_pixel,
+    input logic [1:0] menu_slot,
     input logic signed [10:0] sx, sy,
     input logic [3:0] split_gate,
     input logic [19:0] lap_digits, delta_digits, record_digits,
@@ -9,9 +11,10 @@ module race_time_hud (
     output logic opaque,
     output logic [23:0] rgb
 );
-    localparam logic [4:0] L=10, A=11, P=12, C=13, F=14, DOT=15,
-        PLUS=16, MINUS=17, SPACE=18, S=19, T=20, B=21, E=22, R=23, D=24, I_LO=25, G_LO=26, K_LO=27, A_LO=28, R_LO=29, T_LO=30;
-    function automatic logic [14:0] glyph(input logic [4:0] id);
+    localparam logic [5:0] L=10, A=11, P=12, C=13, F=14, DOT=15,
+        PLUS=16, MINUS=17, SPACE=18, S=19, T=20, B=21, E=22, R=23, D=24, I_LO=25, G_LO=26, K_LO=27, A_LO=28, R_LO=29, T_LO=30,
+        H=31, I=32, N=33, W=34, Y=35;
+    function automatic logic [14:0] glyph(input logic [5:0] id);
         case(id)
             0: glyph=15'b111_101_101_101_111;
             1: glyph=15'b010_110_010_010_111;
@@ -40,6 +43,11 @@ module race_time_hud (
             A_LO: glyph=15'b000_011_001_111_111;
             R_LO: glyph=15'b000_000_110_100_100;
             T_LO: glyph=15'b010_111_010_010_011;
+            H: glyph=15'b101_101_111_101_101;
+            I: glyph=15'b111_010_010_010_111;
+            N: glyph=15'b101_111_111_111_101;
+            W: glyph=15'b101_101_111_111_101;
+            Y: glyph=15'b101_101_010_010_010;
             DOT: glyph=15'b000_000_000_000_010;
             PLUS: glyph=15'b000_010_111_010_000;
             MINUS: glyph=15'b000_000_111_000_000;
@@ -51,17 +59,40 @@ module race_time_hud (
     assign record_row = !sy[4];
     wire split_row = !record_panel && sy[4];
     wire [19:0] digits = record_panel ? record_digits : split_row ? delta_digits : lap_digits;
-    function automatic logic [4:0] numeral(input logic [3:0] digit);
-        return digit == 15 ? MINUS : {1'b0,digit};
+    function automatic logic [5:0] numeral(input logic [3:0] digit);
+        return digit == 15 ? MINUS : {2'b0,digit};
     endfunction
-    logic [4:0] character;
+    logic [5:0] character;
+    wire [2:0] menu_column = sx[9:7];
+    wire menu_title = sx >= 256 && sx < 384 && sy >= 96 && sy < 128;
+    wire menu_cards = sx >= 128 && sx < 512 && sy >= 224 && sy < 256;
+    wire menu_help = sx >= 256 && sx < 384 && sy >= 304 && sy < 336;
+    logic [47:0] menu_text;
+    always_comb begin
+        menu_text = {8{SPACE}};
+        if (menu_title) menu_text = {D,I_LO,G_LO,I_LO,K_LO,A_LO,R_LO,T_LO};
+        else if (menu_help) menu_text = {S,W,6'd2,SPACE,P,L,A,Y};
+        else if (menu_cards) begin
+            case (menu_column)
+                1: menu_text = {H,A,I,R,P,I,N,SPACE};
+                2: menu_text = {S,T,E,P,P,E,D,SPACE};
+                3: menu_text = {C,H,I,C,A,N,E,SPACE};
+                default: ;
+            endcase
+        end
+    end
+
+    logic [2:0] menu_color, menu_selected, menu_card_color;
     logic [14:0] bitmap;
     logic [2:0] row1,row2;
     logic [1:0] col1,col2,col3;
     logic [2:0] coverage, split_color, faster_color, glyph_row;
     always_ff @(posedge clk) begin
-        coverage <= {coverage[1:0], (demo_title && sx>=256 && sx<384 && sy>=224 && sy<256) || enable && ((sx>=16 && sx<96 && sy>=0 && sy<32)
+        coverage <= {coverage[1:0], menu_pixel || (demo_title && sx>=256 && sx<384 && sy>=224 && sy<256) || enable && ((sx>=16 && sx<96 && sy>=0 && sy<32)
                                     || (record_panel && sy>=0 && sy<32))};
+        menu_color <= {menu_color[1:0], menu_pixel};
+        menu_card_color <= {menu_card_color[1:0], menu_cards};
+        menu_selected <= {menu_selected[1:0], menu_cards && menu_column == {1'b0,menu_slot}};
         split_color <= {split_color[1:0],enable && split_row};
         faster_color <= {faster_color[1:0],ahead};
         // x=16 starts at character cell 2 modulo 16.
@@ -69,7 +100,7 @@ module race_time_hud (
             2: character <= record_panel ? (record_row ? B : L)
                                          : split_row ? (split_gate==0 ? F : C) : L;
             3: character <= record_panel ? (record_row ? E : A)
-                                         : split_row ? (split_gate==0 ? SPACE : {1'b0,split_gate}) : A;
+                                         : split_row ? (split_gate==0 ? SPACE : {2'b0,split_gate}) : A;
             4: character <= record_panel ? S : split_row ? SPACE : P;
             5: character <= record_panel ? T
                                          : split_row && digits[3:0]!=15 ? (ahead ? MINUS : PLUS) : SPACE;
@@ -92,8 +123,9 @@ module race_time_hud (
                 7: character <= T_LO;
             endcase
         end
-        row1 <= demo_title ? sy[4:2] : sy[3:1];
-        col1 <= demo_title ? sx[3:2] : sx[2:1];
+        if (menu_pixel) character <= menu_text[47 - 6*sx[6:4] -: 6];
+        row1 <= demo_title || menu_pixel ? sy[4:2] : sy[3:1];
+        col1 <= demo_title || menu_pixel ? sx[3:2] : sx[2:1];
         bitmap <= glyph(character); row2 <= row1; col2 <= col1;
         case (row2)
             1: glyph_row <= bitmap[14:12];
@@ -105,7 +137,12 @@ module race_time_hud (
         endcase
         col3 <= col2;
         opaque <= coverage[2];
-        if ((!split_color[2] || split_visible) && col3 < 3 && glyph_row[2-col3]) begin
+        if (menu_color[2]) begin
+            if (col3 < 3 && glyph_row[2-col3]) rgb <= 24'hffffff;
+            else if (menu_selected[2]) rgb <= 24'h176a84;
+            else if (menu_card_color[2]) rgb <= 24'h263b48;
+            else rgb <= 24'h101820;
+        end else if ((!split_color[2] || split_visible) && col3 < 3 && glyph_row[2-col3]) begin
             if (!split_color[2]) rgb <= 24'h101820;
             else rgb <= faster_color[2] ? 24'h006633 : 24'h993300;
         end else rgb <= 24'hffffff;

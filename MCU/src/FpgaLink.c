@@ -94,6 +94,16 @@ void fpgaSendCarState(int16_t x, int16_t y,
     spiWriteBuffer(packet, sizeof(packet));
 }
 
+void fpgaSendMapSelection(uint8_t slot)
+{
+    enum { CRC_OFFSET = A6_HEADER_SIZE + 1 };
+    uint8_t packet[CRC_OFFSET + A6_CRC_SIZE];
+    writeA6Header(packet, 0x21, 0, 1);
+    packet[A6_HEADER_SIZE] = slot;
+    writeU16BE(packet + CRC_OFFSET, crc16CcittFalse(packet, CRC_OFFSET));
+    spiWriteBuffer(packet, sizeof(packet));
+}
+
 void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
 {
     enum { DISPLAY_SIZE = 48, CRC_OFFSET = A6_HEADER_SIZE + DISPLAY_SIZE };

@@ -49,7 +49,7 @@ typedef struct {
     uint8_t tiles[MAP_TILE_COUNT];  // Index = row * MAP_WIDTH_TILES + column
 } RaceMap;
 
-enum { MAP_HAIRPIN, MAP_STEPPED, RACE_MAP_COUNT };
+enum { MAP_HAIRPIN, MAP_STEPPED, MAP_CHICANE, RACE_MAP_COUNT };
 extern const RaceMap raceMaps[RACE_MAP_COUNT];
 
 #endif // RACE_MAP_H

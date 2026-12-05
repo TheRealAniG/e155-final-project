@@ -26,6 +26,10 @@ module fpga_top #(
     wire [7:0] command_code, payload_data, payload_address;
     wire [7:0] map_payload_address, time_payload_address;
     wire display_packet = command_code == 8'h20;
+    wire menu_packet = command_code == 8'h21;
+    wire menu_start = command_valid && menu_packet;
+    logic menu_read;
+    logic [1:0] pending_menu_slot, menu_slot;
     wire time_reading, time_active, split_visible, split_ahead, hud_opaque;
     wire [41:0] display_pose;
     wire ghost_visible;
@@ -35,7 +39,8 @@ module fpga_top #(
     wire record_row;
     wire [3:0] split_gate;
     wire [23:0] hud_rgb;
-    assign payload_address = time_reading ? time_payload_address : map_payload_address;
+    assign payload_address = (menu_start || menu_read) ? 8'd0 :
+                             time_reading ? time_payload_address : map_payload_address;
     wire [15:0] command_seq, command_length, command_crc;
     wire command_reject, command_complete, uploaded_map_ready;
     wire [7:0] command_error, map_state, last_map_cmd, uploaded_map_id, uploaded_tile;
@@ -58,6 +63,20 @@ module fpga_top #(
                 uploaded_blank <= !(uploaded_map_ready && uploaded_overlay_ready);
         end
     end
+    // The payload RAM is synchronous. Capture its one-byte menu payload on
+    // the next edge and publish the highlight at a frame boundary.
+    always_ff @(posedge clk_pix or negedge reset_pix_n) begin
+        if (!reset_pix_n) begin
+            menu_read <= 0;
+            pending_menu_slot <= 0;
+            menu_slot <= 0;
+        end else begin
+            menu_read <= menu_start;
+            if (menu_read && payload_data <= 3) pending_menu_slot <= payload_data[1:0];
+            if (vblank_tick) menu_slot <= pending_menu_slot;
+        end
+    end
+
     logic [23:0] rgb;
     logic [3:0] hsync_q, vsync_q;
     logic pll_locked;
@@ -138,7 +157,7 @@ module fpga_top #(
     // Map RAM read port is shared between CRC verification and raster lookup.
     map_upload_controller i_MAP_UPLOAD (
         .clk(clk_pix), .reset_n(reset_pix_n), .vblank_tick(vblank_tick),
-        .command_valid(command_valid && !display_packet), .command_code(command_code), .command_seq(command_seq),
+        .command_valid(command_valid && !display_packet && !menu_packet), .command_code(command_code), .command_seq(command_seq),
         .command_length(command_length), .command_crc(command_crc),
         .payload_address(map_payload_address), .payload_data(payload_data),
         .command_reject(command_reject), .command_complete(command_complete), .command_error(command_error),
@@ -158,7 +177,8 @@ module fpga_top #(
         .split_visible(split_visible), .ahead(split_ahead)
     );
     race_time_hud i_HUD (
-        .clk(clk_pix), .demo_title(visible && !uploaded_mode && !uploaded_blank),
+        .clk(clk_pix), .menu_slot(menu_slot), .menu_pixel(visible && menu_slot != 0),
+        .demo_title(visible && !uploaded_mode && !uploaded_blank),
         .enable(time_active && visible && uploaded_mode && !uploaded_blank),
         .sx(sx), .sy(sy), .record_row(record_row), .record_digits(record_digits), .lap_digits(lap_digits), .delta_digits(delta_digits),
         .split_gate(split_gate), .split_visible(split_visible), .ahead(split_ahead),

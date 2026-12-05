@@ -92,6 +92,13 @@ module tb_fpga_top;
         if({vga_red,vga_green,vga_blue}!==wanted)
             $fatal(1,"Uploaded screen (%0d,%0d) got %h expected %h",x,y,{vga_red,vga_green,vga_blue},wanted);
     endtask
+    task automatic select_menu(input byte slot);
+        command_header('h21,0,1);
+        upload_packet[6] = slot;
+        send_command(1);
+        wait(dut.menu_slot == slot[1:0]);
+    endtask
+
     task automatic upload_test_map;
         logic[15:0] tile_crc;
         int count,offset;
@@ -217,7 +224,20 @@ module tb_fpga_top;
         displayed_pixel(256,228,12'h112); // first stroke of Digikart
         displayed_pixel(268,228,12'hfff); // inter-character space
         displayed_pixel(256,244,12'h112); // bottom stroke of D with the race HUD disabled
+        // Move across all three choices before uploading any map.
+        select_menu(1);
+        displayed_pixel(140,225,12'h168);
+        displayed_pixel(268,225,12'h234);
+        select_menu(2);
+        displayed_pixel(140,225,12'h234);
+        displayed_pixel(268,225,12'h168);
+        select_menu(3);
+        displayed_pixel(396,225,12'h168);
+        select_menu(0);
         upload_test_map();
+        // An uploaded map can be left for the selector without resetting.
+        select_menu(2);
+        displayed_pixel(268,225,12'h168);
         // Assert reset away from a clock edge and require immediate black.
         @(negedge clk_pix);
         #3ns;
@@ -232,7 +252,7 @@ module tb_fpga_top;
     end
 
     initial begin
-        #250ms;
+        #400ms;
         $fatal(1, "VGA top test timed out");
     end
 endmodule

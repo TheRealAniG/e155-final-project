@@ -16,6 +16,8 @@
 #define LAB_MODE LAB_HUD_TEST
 
 #define BRAKE_PIN      PA10
+#define SELECT_PIN     PA4   // SW2
+#define BACK_PIN       PA7   // SW3
 #define PHYSICS_DT     0.001f
 #define POSE_INTERVAL  16  // Publish live pose every 16 physics ticks.
 
@@ -108,16 +110,16 @@ static bool sendAndCheck(uint8_t mapId, size_t length, uint16_t expected_offset,
 
 static int uploadMap(const RaceMap *map)
 {
-    uint16_t sequence = 1;
+    // Keep BEGIN distinct from the last ACK even after an interrupted upload.
+    static uint16_t nextSequence = 1;
     uint16_t offset = 0;
 
     size_t length = fpgaBuildMapBeginPacket(
-        lab_packet, sizeof(lab_packet), sequence, map
+        lab_packet, sizeof(lab_packet), nextSequence++, map
     );
     if (!sendAndCheck(map->id, length, 0, 1)) {  // RECEIVING
         return -1;
     }
-    sequence++;
 
     while (offset < MAP_TILE_COUNT) {
         uint16_t remaining = MAP_TILE_COUNT - offset;
@@ -127,7 +129,7 @@ static int uploadMap(const RaceMap *map)
         uint16_t next_offset = offset + count;
 
         length = fpgaBuildMapDataPacket(
-            lab_packet, sizeof(lab_packet), sequence, offset,
+            lab_packet, sizeof(lab_packet), nextSequence++, offset,
             &map->tiles[offset], count
         );
         if (!sendAndCheck(map->id, length, next_offset, 1)) {  // RECEIVING
@@ -135,11 +137,10 @@ static int uploadMap(const RaceMap *map)
         }
 
         offset = next_offset;
-        sequence++;
     }
 
     length = fpgaBuildMapCommitPacket(
-        lab_packet, sizeof(lab_packet), sequence
+        lab_packet, sizeof(lab_packet), nextSequence++
     );
     if (!sendAndCheck(map->id, length, MAP_TILE_COUNT, 2)) {  // READY
         return -3;
@@ -166,21 +167,75 @@ static void scoreLap(FpgaRaceDisplay *hud, const uint32_t *checkpoints,
 
 #if LAB_MODE != LAB_A6_WIRE
 
-static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spawn_heading)
+static void startControls(void)
 {
     gpioEnable(GPIO_PORT_A);
     pinMode(BRAKE_PIN, GPIO_INPUT);
     pinResistor(BRAKE_PIN, GPIO_PULL_UP);
-
+#if LAB_MODE == LAB_HUD_TEST
+    pinMode(SELECT_PIN, GPIO_INPUT);
+    pinResistor(SELECT_PIN, GPIO_PULL_UP);
+    pinMode(BACK_PIN, GPIO_INPUT);
+    pinResistor(BACK_PIN, GPIO_PULL_UP);
+#endif
     initDMA();
     initTIM6ADC();
-
-    CarState car;
-    initVehiclePhysics(&car, spawn_x, spawn_y, spawn_heading);
-
     startADC();
     startTIM6ADC();
     delay_micros(TIM7, 10000);
+}
+
+#if LAB_MODE == LAB_HUD_TEST
+typedef struct {
+    bool pressed;
+    unsigned stableTicks;
+} MenuButton;
+
+// Sample every millisecond. Return true once per debounced, active-low press.
+static bool pressedOnce(MenuButton *button, bool rawPressed)
+{
+    if (rawPressed == button->pressed) {
+        button->stableTicks = 0;
+    } else if (++button->stableTicks == 20) {
+        button->pressed = rawPressed;
+        button->stableTicks = 0;
+        return rawPressed;
+    }
+    return false;
+}
+
+static unsigned chooseMap(unsigned selected)
+{
+    MenuButton confirm = {.pressed = true}; // Require release on entry.
+    bool stickCentered = false;
+    unsigned refreshTicks = 0;
+    fpgaSendMapSelection((uint8_t)(selected + 1));
+
+    for (;;) {
+        if (!tim6UpdateReady()) continue;
+        ControlInputs inputs = processInputs(adcValues[0], adcValues[1], adcValues[2], false);
+        if (fabsf(inputs.steering) < 0.2f) {
+            stickCentered = true;
+        } else if (stickCentered && fabsf(inputs.steering) > 0.45f) {
+            selected = inputs.steering > 0.0f
+                     ? (selected + 1) % RACE_MAP_COUNT
+                     : (selected + RACE_MAP_COUNT - 1) % RACE_MAP_COUNT;
+            stickCentered = false;
+            refreshTicks = 63; // Publish the highlight on this tick.
+        }
+        if (++refreshTicks == 64) {
+            refreshTicks = 0;
+            fpgaSendMapSelection((uint8_t)(selected + 1));
+        }
+        if (pressedOnce(&confirm, digitalRead(SELECT_PIN) == 0)) return selected;
+    }
+}
+#endif
+
+static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spawn_heading)
+{
+    CarState car;
+    initVehiclePhysics(&car, spawn_x, spawn_y, spawn_heading);
 
     unsigned int update_count = 0;
 #if LAB_MODE == LAB_HUD_TEST
@@ -192,6 +247,7 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
     uint16_t displaySequence = 0;
     uint32_t checkpoints[MAP_MAX_CHECKPOINTS], bestCheckpoints[MAP_MAX_CHECKPOINTS];
     bool waitForRelease = false;
+    MenuButton back = {.pressed = true};
 #endif
 
     for (;;) {
@@ -202,6 +258,7 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
             );
 
 #if LAB_MODE == LAB_HUD_TEST
+            if (pressedOnce(&back, digitalRead(BACK_PIN) == 0)) return;
             float oldX = car.x, oldY = car.y;
             if (waitForRelease && inputs.throttle <= 0.05f) waitForRelease = false;
             if (!waitForRelease) updateMapPhysics(&car, &inputs, PHYSICS_DT, map);
@@ -290,10 +347,25 @@ int main(void)
     initADC();  // Also initializes TIM7 for the SPI driver's CS delays.
     initSPI(4, 0, 0);
 
-#if LAB_MODE == LAB_MAP_UPLOAD || LAB_MODE == LAB_HUD_TEST
+#if LAB_MODE == LAB_HUD_TEST
+    startControls();
+    unsigned selected = MAP_HAIRPIN;
+    for (;;) {
+        selected = chooseMap(selected);
+        const RaceMap *map = &raceMaps[selected];
+        lab_result = uploadMap(map);
+        if (lab_result == 1) {
+            fpgaSendMapSelection(0);
+            float heading = atan2f((float)map->spawn_sin_q8, (float)map->spawn_cos_q8);
+            driveCar(map, map->spawn_x, map->spawn_y, heading);
+        }
+    }
+
+#elif LAB_MODE == LAB_MAP_UPLOAD
     const RaceMap *map = &raceMaps[MAP_HAIRPIN];
     lab_result = uploadMap(map);
     if (lab_result == 1) {
+        startControls();
         // Start at the same pose the FPGA displays when the map becomes ready.
         float heading = atan2f((float)map->spawn_sin_q8,
                                (float)map->spawn_cos_q8);
@@ -301,6 +373,7 @@ int main(void)
     }
 
 #elif LAB_MODE == LAB_DRIVE
+    startControls();
     driveCar(NULL, 96.0f, 96.0f, 0.0f);
 
 #elif LAB_MODE == LAB_A6_WIRE

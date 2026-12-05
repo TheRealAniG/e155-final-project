@@ -32,7 +32,8 @@ module spi_game_receiver (
     logic [4:0] status_crc_index;
     logic status_crc_busy;
     wire known_command = command_code == 8'h10 || command_code == 8'h11 ||
-                         command_code == 8'h12 || command_code == 8'h13 || command_code == 8'h20;
+                         command_code == 8'h12 || command_code == 8'h13 || command_code == 8'h20 ||
+                         command_code == 8'h21;
     logic [7:0] frame_error;
     assign command_crc = received_crc;
 
@@ -76,6 +77,7 @@ module spi_game_receiver (
                                   command_length != {8'b0, data_count} + 16'd3) frame_error = 6;
                     8'h12, 8'h13: if (command_length != 0) frame_error = 6;
                     8'h20: if (command_length != 48) frame_error = 6;
+                    8'h21: if (command_length != 1) frame_error = 6;
                     default: frame_error = 3;
                 endcase
             end

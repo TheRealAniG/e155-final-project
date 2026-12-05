@@ -34,6 +34,9 @@ typedef struct {
     int16_t ghostCos, ghostSin;
 } FpgaRaceDisplay;
 
+// Zero closes the selector. Slots 1..3 show and highlight that choice.
+void fpgaSendMapSelection(uint8_t slot);
+
 void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state);
 
 // The A6 builders return the encoded length, or 0 for invalid input.
