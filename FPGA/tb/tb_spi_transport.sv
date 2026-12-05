@@ -2,9 +2,7 @@ module tb_spi_transport;
     timeunit 1ns; timeprecision 1ps;
     logic clk = 0, reset_n = 0, spi_sck = 0, spi_mosi = 0, spi_cs_n = 1;
     wire spi_miso;
-    wire pose_valid, packet_error, command_valid;
-    wire signed [10:0] pose_x, pose_y;
-    wire signed [9:0] pose_cos, pose_sin;
+    wire packet_error, command_valid;
     wire [7:0] command_code, payload_data;
     wire [15:0] command_seq, command_length, command_crc;
     logic command_complete = 0;
@@ -15,13 +13,12 @@ module tb_spi_transport;
     logic [7:0] map_state = 1, last_map_cmd = 8'h11, map_error = 0, map_id = 7;
     logic [15:0] last_map_seq = 16'h0123, next_offset = 128, received_count = 128, map_crc = 16'hbeef;
     logic [7:0] message [0:159], reply [0:31];
-    int commands = 0, poses = 0;
+    int commands = 0;
     realtime half_period = 200.0;
     always #20.833 clk = ~clk;
     spi_game_receiver dut (.*);
     always @(negedge clk) begin
         if (command_valid) commands++;
-        if (pose_valid) poses++;
     end
     function automatic logic [15:0] crc_byte(input logic [15:0] crc, input logic [7:0] data);
         logic [15:0] c;
@@ -165,12 +162,11 @@ module tb_spi_transport;
         reject_commands = 1;
         build(8'h12,7,0); seal(0); send(8); expect_error(3);
         reject_commands = 0;
-        // Valid A5 fixed vector must still decode amid A6/A7 traffic.
+        // Removed A5 pose packets are rejected as unsupported.
         message[0]=8'ha5; message[1]=0; message[2]=8'h60; message[3]=0; message[4]=8'h60;
         message[5]=1; message[6]=0; message[7]=0; message[8]=0; message[9]=8'ha4;
         send(10);
-        if (poses != 1 || pose_x != 96 || pose_y != 96 || pose_cos != 256 || pose_sin != 0)
-            $fatal(1, "Legacy A5 regression");
+        expect_error(3);
 
         // Poll at another non-integer phase/rate; test deselect mid-byte recovery.
         half_period = 237.1; status();
@@ -180,7 +176,7 @@ module tb_spi_transport;
         reset_n = 0; #100; spi_cs_n = 1; #100; reset_n = 1; #1000;
         status();
         if (reply[8] !== 0) $fatal(1, "Reset did not clear transport error");
-        $display("PASS: A5/A6/A7, frozen CRC vectors, all payload bytes, status alignment/snapshot/CRC, malformed transactions and reset");
+        $display("PASS: A6/A7, frozen CRC vectors, all payload bytes, status alignment/snapshot/CRC, malformed transactions and reset");
         $finish;
     end
     initial begin #20ms; $fatal(1, "Transport test timeout"); end

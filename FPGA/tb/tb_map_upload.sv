@@ -4,9 +4,7 @@ module tb_map_upload;
     timeunit 1ns; timeprecision 1ps;
     logic clk = 0, reset_n = 0, spi_sck = 0, spi_mosi = 0, spi_cs_n = 1;
     logic vblank_tick = 0;
-    wire spi_miso, pose_valid, packet_error, command_valid, command_reject, command_complete;
-    wire signed [10:0] pose_x, pose_y;
-    wire signed [9:0] pose_cos, pose_sin;
+    wire spi_miso, packet_error, command_valid, command_reject, command_complete;
     wire [7:0] command_code, payload_address, payload_data, command_error;
     wire [7:0] map_state, last_map_cmd, map_id;
     wire [15:0] command_seq, command_length, command_crc, last_map_seq, next_offset, map_crc;
@@ -24,8 +22,7 @@ module tb_map_upload;
     end
     spi_game_receiver transport (.clk(clk), .reset_n(reset_n), .spi_sck(spi_sck),
         .spi_mosi(spi_mosi), .spi_cs_n(spi_cs_n), .spi_miso(spi_miso),
-        .pose_valid(pose_valid), .packet_error(packet_error), .pose_x(pose_x), .pose_y(pose_y),
-        .pose_cos(pose_cos), .pose_sin(pose_sin), .command_valid(command_valid),
+        .packet_error(packet_error), .command_valid(command_valid),
         .command_code(command_code), .command_seq(command_seq), .command_length(command_length),
         .command_crc(command_crc), .payload_address(payload_address), .payload_data(payload_data),
         .command_reject(command_reject), .command_complete(command_complete), .command_error(command_error),

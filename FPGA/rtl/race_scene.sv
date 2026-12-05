@@ -12,6 +12,7 @@ module race_scene #(
     input logic signed [9:0] cos_q8, sin_q8,
     input logic ghost_visible,
     input logic [9:0] ghost_x, ghost_y,
+    input logic signed [9:0] ghost_cos, ghost_sin,
     input logic uploaded_mode, uploaded_blank, reset_n, uploaded_metadata_load,
     input logic [7:0] uploaded_tile,
     input logic [719:0] uploaded_metadata,
@@ -79,10 +80,10 @@ module race_scene #(
     logic ghost_pixel;
     logic [23:0] ghost_rgb;
     if (UPLOAD_SUPPORT) begin : GHOST
-        car_sprite #(.BITMAP(BITMAP), .PALETTE(GHOST_PALETTE), .FACING_UP(1)) sprite (
+        car_sprite #(.BITMAP(BITMAP), .PALETTE(GHOST_PALETTE)) sprite (
             .clk_pix(clk_pix), .sx(sx), .sy(sy),
             .car_center_x({1'b0,ghost_x}), .car_center_y({1'b0,ghost_y}),
-            .cos_q8(10'sd0), .sin_q8(-10'sd256),
+            .cos_q8(ghost_cos), .sin_q8(ghost_sin),
             .opaque(ghost_pixel), .rgb(ghost_rgb)
         );
     end else begin

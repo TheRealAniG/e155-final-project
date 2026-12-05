@@ -1,18 +1,13 @@
 // Six-byte A6 header agreed with Ani: A6 CMD SEQ_H SEQ_L LEN_H LEN_L.
-// Total A6 length = 8+payload; A5 and the versioned A7 reply are unchanged.
-// A5 publishes complete legacy poses. A6 publishes validated commands and
-// a synchronous payload read port for the future command controller.
+// A6 publishes validated commands and a synchronous payload read port.
 // A7 snapshots the backend status at CS assertion and returns 32 bytes after
 // its command byte. Snapshot CRC takes 30 clk cycles, less than one SPI byte.
 // Command consumers must drain payload before the next A6 payload arrives;
-// stop-and-wait map commands allow this. A5/A7 do not overwrite the buffer.
+// stop-and-wait map commands allow this. A7 transactions do not overwrite the buffer.
 module spi_game_receiver (
     input logic clk, reset_n, spi_sck, spi_mosi, spi_cs_n,
     output wire spi_miso,
-    output logic pose_valid, packet_error,
-    output logic signed [10:0] pose_x, pose_y,
-    output logic signed [9:0] pose_cos, pose_sin,
-    output logic command_valid,
+    output logic packet_error, command_valid,
     output logic [7:0] command_code,
     output logic [15:0] command_seq, command_length,
     output wire [15:0] command_crc,
@@ -29,27 +24,13 @@ module spi_game_receiver (
     logic transaction_start, transaction_end, partial_byte, byte_valid;
     logic [7:0] rx_byte, tx_byte, byte_count, packet_type;
     logic overflow;
-    logic [79:0] pose_packet;
-    logic [7:0] pose_xor, last_error, data_count, checkpoint_count;
+    logic [7:0] last_error, data_count, checkpoint_count;
     logic [15:0] rx_crc, next_rx_crc, received_crc;
     (* syn_ramstyle = "block_ram" *) logic [7:0] payload [0:255];
     logic [239:0] status_snapshot;
     logic [15:0] status_crc, next_status_crc;
     logic [4:0] status_crc_index;
     logic status_crc_busy;
-    wire signed [15:0] x_word = pose_packet[71:56];
-    wire signed [15:0] y_word = pose_packet[55:40];
-    wire signed [15:0] c_word = pose_packet[39:24];
-    wire signed [15:0] s_word = pose_packet[23:8];
-    wire pose_fits = x_word >= -16'sd1024 && x_word <= 16'sd1023 &&
-                     y_word >= -16'sd1024 && y_word <= 16'sd1023 &&
-                     c_word >= -16'sd256 && c_word <= 16'sd256 &&
-                     s_word >= -16'sd256 && s_word <= 16'sd256;
-    // Keep the A5 publication enable independent of the A6 length/CRC/error
-    // mux. A shared frame_error gate formerly put map-header arithmetic on
-    // the critical path to every pose register's clock enable.
-    wire pose_frame_ok = !partial_byte && !overflow && byte_count == 10 &&
-                         pose_xor == 0 && pose_fits;
     wire known_command = command_code == 8'h10 || command_code == 8'h11 ||
                          command_code == 8'h12 || command_code == 8'h13 || command_code == 8'h20;
     logic [7:0] frame_error;
@@ -79,10 +60,6 @@ module spi_game_receiver (
         frame_error = 0;
         if (partial_byte) frame_error = 10;
         else case (packet_type)
-            8'ha5: begin
-                if (overflow || byte_count != 10) frame_error = byte_count < 10 ? 10 : 6;
-                else if (pose_xor != 0 || !pose_fits) frame_error = 8;
-            end
             8'ha6: begin
                 if (byte_count < 6) frame_error = 10;
                 else if (command_length > 131) frame_error = 6;
@@ -110,15 +87,14 @@ module spi_game_receiver (
     always_ff @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
             byte_count <= 0; packet_type <= 0; overflow <= 0;
-            pose_packet <= 0; pose_xor <= 0; rx_crc <= 16'hffff; received_crc <= 0;
+            rx_crc <= 16'hffff; received_crc <= 0;
             data_count <= 0; checkpoint_count <= 0;
             command_code <= 0; command_seq <= 0; command_length <= 0;
-            command_valid <= 0; pose_valid <= 0; packet_error <= 0; last_error <= 0;
-            pose_x <= 96; pose_y <= 96; pose_cos <= 256; pose_sin <= 0;
+            command_valid <= 0; packet_error <= 0; last_error <= 0;
             status_snapshot <= 0; status_crc <= 16'hffff;
             status_crc_index <= 0; status_crc_busy <= 0;
         end else begin
-            pose_valid <= 0; command_valid <= 0; packet_error <= 0;
+            command_valid <= 0; packet_error <= 0;
             if (command_complete) last_error <= 0;
             if (command_reject) last_error <= command_error;
             if (status_crc_busy) begin
@@ -128,7 +104,7 @@ module spi_game_receiver (
             end
             if (transaction_start) begin
                 byte_count <= 0; packet_type <= 0; overflow <= 0;
-                pose_packet <= 0; pose_xor <= 0; rx_crc <= 16'hffff; received_crc <= 0;
+                rx_crc <= 16'hffff; received_crc <= 0;
                 command_code <= 0; command_seq <= 0; command_length <= 0;
                 data_count <= 0; checkpoint_count <= 0;
                 status_snapshot <= {8'h5a, 8'h01, map_state, last_map_cmd, last_map_seq,
@@ -139,13 +115,7 @@ module spi_game_receiver (
                 if (frame_error != 0) begin
                     packet_error <= 1; last_error <= frame_error;
                 end
-                if (packet_type == 8'ha5) begin
-                    if (pose_frame_ok) begin
-                        pose_x <= x_word[10:0]; pose_y <= y_word[10:0];
-                        pose_cos <= c_word[9:0]; pose_sin <= s_word[9:0];
-                        pose_valid <= 1;
-                    end
-                end else if (packet_type == 8'ha6 && frame_error == 0) begin
+                if (packet_type == 8'ha6 && frame_error == 0) begin
                     command_valid <= 1;
                     last_error <= 0;
                 end
@@ -155,10 +125,6 @@ module spi_game_receiver (
                 if (byte_count == 0) begin
                     packet_type <= rx_byte;
                     rx_crc <= next_rx_crc;
-                end
-                if (byte_count < 10) begin
-                    pose_packet <= {pose_packet[71:0], rx_byte};
-                    pose_xor <= pose_xor ^ rx_byte;
                 end
                 if (packet_type == 8'ha6) begin
                     case (byte_count)

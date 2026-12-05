@@ -5,6 +5,7 @@
 #include "InputProcessing.h"
 #include "VehiclePhysics.h"
 #include "FpgaLink.h"
+#include "GhostLap.h"
 #include "RaceMap.h"
 
 #define LAB_DRIVE       0
@@ -188,10 +189,6 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
         .lastLapMs = UINT32_MAX, .bestLapMs = UINT32_MAX,
         .splitGate = UINT8_MAX, .splitMs = UINT32_MAX
     };
-    // Stationary rendering test. Both current circuits launch facing up.
-    hud.ghostVisible = 1;
-    hud.ghostX = (map->finish.span_start + map->finish.span_end) / 2;
-    hud.ghostY = map->finish.position - 32;
     uint16_t displaySequence = 0;
     uint32_t checkpoints[MAP_MAX_CHECKPOINTS], bestCheckpoints[MAP_MAX_CHECKPOINTS];
     bool waitForRelease = false;
@@ -208,10 +205,14 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
             float oldX = car.x, oldY = car.y;
             if (waitForRelease && inputs.throttle <= 0.05f) waitForRelease = false;
             if (!waitForRelease) updateMapPhysics(&car, &inputs, PHYSICS_DT, map);
-            if (hud.running) ++hud.elapsedMs;
+            if (hud.running) {
+                ++hud.elapsedMs;
+                ghostSample(hud.elapsedMs, &car);
+            }
             const RaceGate *gate = hud.nextGate ? &map->checkpoints[hud.nextGate-1] : &map->finish;
             if (crossedGate(gate, oldX, oldY, car.x, car.y)) {
                 if (!hud.running) {
+                    ghostStart(&car);
                     hud.running = 1;
                     hud.completedLaps = 0;
                     hud.splitGate = UINT8_MAX;
@@ -230,6 +231,7 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
                         checkpoints[hud.nextGate-1] = hud.elapsedMs;
                         hud.nextGate = hud.nextGate == map->checkpoint_count ? 0 : hud.nextGate+1;
                     } else {
+                        if (hud.elapsedMs < hud.bestLapMs) ghostSaveBest(hud.elapsedMs, &car);
                         scoreLap(&hud, checkpoints, bestCheckpoints, map->checkpoint_count);
                         hud.elapsedMs = 0;
                         hud.completedLaps = 1;
@@ -249,6 +251,15 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
                 hud.y = (int16_t)car.y;
                 hud.cosQ8 = (int16_t)(cosf(car.heading) * 256.0f);
                 hud.sinQ8 = (int16_t)(sinf(car.heading) * 256.0f);
+                CarState ghost;
+                hud.ghostVisible = hud.running && hud.bestLapMs != UINT32_MAX &&
+                                   ghostReplay(hud.elapsedMs, &ghost);
+                if (hud.ghostVisible) {
+                    hud.ghostX = (uint16_t)ghost.x;
+                    hud.ghostY = (uint16_t)ghost.y;
+                    hud.ghostCos = (int16_t)(cosf(ghost.heading) * 256.0f);
+                    hud.ghostSin = (int16_t)(sinf(ghost.heading) * 256.0f);
+                }
                 fpgaSendRaceDisplay(displaySequence++, &hud);
                 if ((displaySequence & 63u) == 1u) {
                     spiReadBuffer(0xA7, lab_status, sizeof(lab_status));

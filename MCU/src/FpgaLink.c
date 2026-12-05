@@ -116,10 +116,12 @@ void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
     payload[26] = state->splitGate;
     writeU32BE(payload + 27, state->splitMs);
     writeU16BE(payload + 31, state->eventSeq);
-    // Former leaderboard count and first slot. Bytes 38..45 stay reserved.
+    // Former leaderboard count and first slot. Heading follows the coordinates; bytes 42..45 stay reserved.
     payload[33] = state->ghostVisible;
     writeU16BE(payload + 34, state->ghostX);
     writeU16BE(payload + 36, state->ghostY);
+    writeU16BE(payload + 38, (uint16_t)state->ghostCos);
+    writeU16BE(payload + 40, (uint16_t)state->ghostSin);
     payload[46] = state->ahead; // Sign of the magnitude at offset 27.
     writeU16BE(packet + CRC_OFFSET, crc16CcittFalse(packet, CRC_OFFSET));
     spiWriteBuffer(packet, sizeof(packet));

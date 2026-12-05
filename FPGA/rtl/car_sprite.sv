@@ -2,8 +2,7 @@
 // Four clock stages: offsets, products, texel coordinates, ROM lookup.
 module car_sprite #(
     parameter BITMAP = "car.mem",
-    parameter PALETTE = "car_palette.mem",
-    parameter bit FACING_UP = 0
+    parameter PALETTE = "car_palette.mem"
 ) (
     input logic clk_pix,
     input logic signed [10:0] sx, sy, car_center_x, car_center_y,
@@ -32,25 +31,13 @@ module car_sprite #(
         dy <= {{2{sy[10]}}, sy} - {{2{car_center_y[10]}}, car_center_y};
         cos_q <= cos_q8;
         sin_q <= sin_q8;
-    end
-    if (FACING_UP) begin : FIXED_HEADING
-        logic signed [12:0] dx_q, dy_q;
-        always_ff @(posedge clk_pix) begin
-            dx_q <= dx;
-            dy_q <= dy;
-            col <= 24'sd16 - dy_q;
-            row <= 24'sd16 + dx_q;
-        end
-    end else begin : STEERABLE
-        always_ff @(posedge clk_pix) begin
-            dx_cos <= dx * cos_q;
-            dy_sin <= dy * sin_q;
-            dy_cos <= dy * cos_q;
-            dx_sin <= dx * sin_q;
-            // Inverse map, round to nearest texel, then shift into the ROM.
-            col <= ((dx_cos + dy_sin + 24'sd128) >>> 8) + 24'sd16;
-            row <= ((dy_cos - dx_sin + 24'sd128) >>> 8) + 24'sd16;
-        end
+        dx_cos <= dx * cos_q;
+        dy_sin <= dy * sin_q;
+        dy_cos <= dy * cos_q;
+        dx_sin <= dx * sin_q;
+        // Inverse map, round to nearest texel, then shift into the ROM.
+        col <= ((dx_cos + dy_sin + 24'sd128) >>> 8) + 24'sd16;
+        row <= ((dy_cos - dx_sin + 24'sd128) >>> 8) + 24'sd16;
     end
     assign covered = col >= 0 && col < 32 && row >= 0 && row < 32;
 

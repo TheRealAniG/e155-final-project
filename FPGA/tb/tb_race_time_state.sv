@@ -7,6 +7,7 @@ module tb_race_time_state;
     wire [41:0] pose;
     wire ghost_visible;
     wire [9:0] ghost_x, ghost_y;
+    wire signed [9:0] ghost_cos, ghost_sin;
     wire [19:0] lap_digits, delta_digits, record_digits;
     logic record_row=0;
     wire [3:0] split_gate;

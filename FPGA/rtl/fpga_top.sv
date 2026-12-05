@@ -20,9 +20,8 @@ module fpga_top #(
     logic visible, hsync, vsync, vblank_tick;
     logic signed [10:0] car_center_x, car_center_y;
     logic signed [9:0] cos_q8, sin_q8;
-    logic signed [10:0] demo_x, demo_y, received_x, received_y;
-    logic signed [9:0] demo_cos, demo_sin, received_cos, received_sin;
-    logic pose_valid, spi_active;
+    logic signed [10:0] demo_x, demo_y;
+    logic signed [9:0] demo_cos, demo_sin;
     wire command_valid;
     wire [7:0] command_code, payload_data, payload_address;
     wire [7:0] map_payload_address, time_payload_address;
@@ -31,6 +30,7 @@ module fpga_top #(
     wire [41:0] display_pose;
     wire ghost_visible;
     wire [9:0] ghost_x, ghost_y;
+    wire signed [9:0] ghost_cos, ghost_sin;
     wire [19:0] lap_digits, delta_digits, record_digits;
     wire record_row;
     wire [3:0] split_gate;
@@ -47,7 +47,7 @@ module fpga_top #(
     logic uploaded_mode, uploaded_blank;
     wire [719:0] display_metadata = uploaded_metadata;
     // Backend changes metadata only when blanking a new upload at vblank.
-    // Before the first upload, preserve the legacy A5 demo. Thereafter,
+    // Before the first upload, preserve the animated demo. Thereafter,
     // invalid/loading maps stay black; no duplicate metadata bank is needed.
     always_ff @(posedge clk_pix or negedge reset_pix_n) begin
         if (!reset_pix_n) begin
@@ -127,9 +127,7 @@ module fpga_top #(
     spi_game_receiver i_SPI_POSE (
         .clk(clk_pix), .reset_n(reset_pix_n),
         .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_cs_n(spi_cs_n),
-        .pose_valid(pose_valid), .packet_error(),
-        .pose_x(received_x), .pose_y(received_y),
-        .pose_cos(received_cos), .pose_sin(received_sin), .spi_miso(spi_miso),
+        .packet_error(), .spi_miso(spi_miso),
         .command_valid(command_valid), .command_code(command_code),
         .command_seq(command_seq), .command_length(command_length), .command_crc(command_crc),
         .payload_address(payload_address), .payload_data(payload_data),
@@ -155,27 +153,21 @@ module fpga_top #(
         .reading(time_reading), .payload_address(time_payload_address), .payload_data(payload_data),
         .vblank_tick(vblank_tick), .active(time_active), .pose(display_pose),
         .ghost_visible(ghost_visible), .ghost_x(ghost_x), .ghost_y(ghost_y),
+        .ghost_cos(ghost_cos), .ghost_sin(ghost_sin),
         .record_row(record_row), .record_digits(record_digits), .lap_digits(lap_digits), .delta_digits(delta_digits), .split_gate(split_gate),
         .split_visible(split_visible), .ahead(split_ahead)
     );
     race_time_hud i_HUD (
-        .clk(clk_pix), .demo_title(visible && !uploaded_mode && !uploaded_blank && !spi_active),
+        .clk(clk_pix), .demo_title(visible && !uploaded_mode && !uploaded_blank),
         .enable(time_active && visible && uploaded_mode && !uploaded_blank),
         .sx(sx), .sy(sy), .record_row(record_row), .record_digits(record_digits), .lap_digits(lap_digits), .delta_digits(delta_digits),
         .split_gate(split_gate), .split_visible(split_visible), .ahead(split_ahead),
         .opaque(hud_opaque), .rgb(hud_rgb)
     );
-    frame_pose i_FRAME_POSE (
-        .clk(clk_pix), .reset_n(reset_pix_n && !uploaded_blank), .vblank_tick(vblank_tick),
-        .pose_valid(pose_valid && map_state != 1 && map_state != 3), .pose_x(received_x), .pose_y(received_y),
-        .pose_cos(received_cos), .pose_sin(received_sin),
-        .demo_x(uploaded_mode ? 11'($signed(display_metadata[671:656])) : demo_x),
-        .demo_y(uploaded_mode ? 11'($signed(display_metadata[655:640])) : demo_y),
-        .demo_cos(uploaded_mode ? $signed(display_metadata[633:624]) : demo_cos),
-        .demo_sin(uploaded_mode ? $signed(display_metadata[617:608]) : demo_sin),
-        .spi_active(spi_active), .car_x(car_center_x), .car_y(car_center_y),
-        .car_cos(cos_q8), .car_sin(sin_q8)
-    );
+    assign car_center_x = uploaded_mode ? display_metadata[666:656] : demo_x;
+    assign car_center_y = uploaded_mode ? display_metadata[650:640] : demo_y;
+    assign cos_q8 = uploaded_mode ? display_metadata[633:624] : demo_cos;
+    assign sin_q8 = uploaded_mode ? display_metadata[617:608] : demo_sin;
 
     //Track, car, finish line, and checkpoint arches
     race_scene #(
@@ -190,6 +182,7 @@ module fpga_top #(
         .car_center_x(time_active ? display_pose[41:31] : car_center_x),
         .car_center_y(time_active ? display_pose[30:20] : car_center_y),
         .ghost_visible(time_active && ghost_visible), .ghost_x(ghost_x), .ghost_y(ghost_y),
+        .ghost_cos(ghost_cos), .ghost_sin(ghost_sin),
         .cos_q8(time_active ? display_pose[19:10] : cos_q8),
         .sin_q8(time_active ? display_pose[9:0] : sin_q8),
         .uploaded_mode(uploaded_mode), .uploaded_blank(uploaded_blank),
