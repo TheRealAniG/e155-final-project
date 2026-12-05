@@ -24,7 +24,7 @@ module tb_race_time_state;
     task automatic frame;
         @(negedge clk); vblank_tick=1;
         @(negedge clk); vblank_tick=0;
-        repeat (300) @(negedge clk); // finish the formatter during vertical blank
+        repeat (1600) @(negedge clk); // finish the formatter during vertical blank
     endtask
     initial begin
         foreach(payload[i]) payload[i]=0;
@@ -35,8 +35,14 @@ module tb_race_time_state;
         {payload[34],payload[35],payload[36],payload[37]}=32'd9876;
         {payload[38],payload[39],payload[40],payload[41]}=32'd10123;
         {payload[42],payload[43],payload[44],payload[45]}=32'hffffffff;
-        send(2,0,1,4432,568,1);
+        // MCU rolling-start packet: parked at spawn, timer stopped, no split.
+        payload[5]=96; payload[7]=128; payload[8]=1;
+        send(2,0,255,0,-1,0);
         if(active!==0) $fatal(1,"mid-frame publication");
+        frame();
+        if (!active || pose[41:31]!==96 || pose[30:20]!==128 ||
+            lap_digits!==0 || split_visible) $fatal(1,"parked HUD missing");
+        send(2,0,1,4432,568,1);
         frame();
         if(!active || !ahead || !split_visible || split_gate!=1 ||
            lap_digits!==20'h00443 || delta_digits!==20'h00056) $fatal(1,"CP1 ahead");

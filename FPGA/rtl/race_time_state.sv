@@ -42,105 +42,82 @@ module race_time_state (
         endcase
     end
 
-    typedef enum logic [2:0] {IDLE, FETCH, DECODE, START_CONVERT, CONVERT, SAVE_DIGITS} state_t;
-    state_t state;
-    logic [5:0] field_index;
-    logic racing;
-    logic [19:0] time_ms, binary_ms;
-    logic overflow_ms, all_ones;
+    // Each byte has a fixed 32-clock slot. Phase 0 reads the snapshot EBR,
+    // phase 1 consumes the byte. At the end of a time field the remaining
+    // clocks suffice to convert its milliseconds to six decimal digits.
+    logic scanning, racing, matches_map;
+    logic [4:0] phase;
+    logic [31:0] milliseconds;
+    logic [19:0] binary_ms;
     logic [23:0] bcd, adjusted;
-    logic [4:0] remaining;
-    logic [19:0] records [0:4]; // last, best, ranks 1..3
+    wire [19:0] digits = (&milliseconds) ? 20'hfffff : bcd[23:4];
+    logic [19:0] records [0:4];
     assign record_digits = records[record_row];
+
     always_comb begin
         adjusted = bcd;
         for (int i=0; i<6; i++)
             if (bcd[4*i +: 4] >= 5) adjusted[4*i +: 4] = bcd[4*i +: 4] + 4'd3;
     end
 
-    // The registered read and both 20-cycle decimal conversions finish in
-    // vertical blank, well before VGA resumes scanning the first visible row.
     always_ff @(posedge clk) begin
-        if (!reset_n) begin
-            state <= IDLE; active <= 0; split_visible <= 0;
-        end else case (state)
-            IDLE: if (vblank_tick) begin
-                if (!map_ready || !snapshot_valid) begin
-                    active <= 0; split_visible <= 0;
-                end else begin
-                    display_bank <= !write_bank; index <= 0; state <= FETCH;
+        if (!reset_n || !map_ready) begin
+            scanning <= 0;
+            active <= 0;
+            split_visible <= 0;
+        end else if (vblank_tick && snapshot_valid) begin
+            display_bank <= !write_bank;
+            scanning <= 1;
+            phase <= 0;
+            index <= 0;
+        end else if (scanning) begin
+            phase <= phase + 1'b1;
+            if (phase == 31) begin
+                index <= index + 1'b1;
+                if (index == 46) scanning <= 0;
+            end
+            if (phase == 1) begin
+                milliseconds <= {milliseconds[23:0], field};
+                if (index == 0) begin
+                    racing <= field == 2;
+                    if (field < 2) begin active <= 0; split_visible <= 0; end
+                end
+                if (index == 1) matches_map <= racing && field == map_id;
+                if (matches_map) begin
+                    case (index)
+                        4: pose[41:39] <= field[2:0];
+                        5: pose[38:31] <= field;
+                        6: pose[30:28] <= field[2:0];
+                        7: pose[27:20] <= field;
+                        8: pose[19:18] <= field[1:0];
+                        9: pose[17:10] <= field;
+                        10: pose[9:8] <= field[1:0];
+                        11: pose[7:0] <= field;
+                        26: begin split_gate <= field[3:0]; split_visible <= field != 8'hff; end
+                        46: begin ahead <= field[0]; active <= 1; end
+                        default: ;
+                    endcase
                 end
             end
-            FETCH: begin
-                field_index <= index;
-                index <= index+1'b1;
-                state <= DECODE;
-            end
-            DECODE: begin
-                index <= index+1'b1; field_index <= field_index+1'b1;
-                case (field_index)
-                    0: begin
-                        racing <= field==2;
-                        if (field<2) begin active<=0; split_visible<=0; end
-                    end
-                    1: begin
-                        if (!racing || field!=map_id) state<=IDLE;
-                    end
-                    // Write visible registers only during the vertical porch.
-                    4: pose[41:39] <= field[2:0];
-                    5: pose[38:31] <= field;
-                    6: pose[30:28] <= field[2:0];
-                    7: pose[27:20] <= field;
-                    8: pose[19:18] <= field[1:0];
-                    9: pose[17:10] <= field;
-                    10: pose[9:8] <= field[1:0];
-                    11: pose[7:0] <= field;
-                    12,18,22,27,34,38,42: begin
-                        time_ms <= {12'b0,field}; overflow_ms <= |field; all_ones <= &field;
-                    end
-                    13,19,23,28,35,39,43: begin
-                        time_ms <= {time_ms[11:0],field};
-                        overflow_ms <= overflow_ms || |field[7:4];
-                        all_ones <= all_ones && (&field);
-                    end
-                    14,20,24,29,36,40,44: begin
-                        time_ms <= {time_ms[11:0],field}; all_ones <= all_ones && (&field);
-                    end
-                    15,21,25,30,37,41,45: begin
-                        time_ms <= {time_ms[11:0],field}; all_ones <= all_ones && (&field);
-                        state <= START_CONVERT;
-                    end
-                    26: begin split_gate <= field[3:0]; split_visible <= field != 8'hff; end
-                    46: begin ahead <= field[0]; active <= 1; state <= IDLE; end
-                    default: ;
-                endcase
-            end
-            START_CONVERT: begin
-                binary_ms <= overflow_ms || time_ms>999999 ? 20'd999999 : time_ms[19:0];
-                remaining <= 20; bcd <= 0; state <= CONVERT;
-            end
-            CONVERT: begin
-                bcd <= {adjusted[22:0],binary_ms[19]};
+            if (phase == 2) begin
+                binary_ms <= milliseconds > 999999 ? 20'd999999 : milliseconds[19:0];
+                bcd <= 0;
+            end else if (phase >= 3 && phase <= 22) begin
                 binary_ms <= binary_ms << 1;
-                remaining <= remaining-1'b1;
-                if (remaining == 1) state <= SAVE_DIGITS;
+                bcd <= {adjusted[22:0], binary_ms[19]};
             end
-            SAVE_DIGITS: begin
-                // field_index already points past the converted field. Re-prime
-                // the synchronous snapshot read before continuing the scan.
-                case (field_index)
-                    16: lap_digits <= bcd[23:4];
-                    31: delta_digits <= all_ones ? 20'hfffff : bcd[23:4];
-                    22: records[0] <= all_ones ? 20'hfffff : bcd[23:4];
-                    26: records[1] <= all_ones ? 20'hfffff : bcd[23:4];
-                    38: records[2] <= all_ones ? 20'hfffff : bcd[23:4];
-                    42: records[3] <= all_ones ? 20'hfffff : bcd[23:4];
-                    46: records[4] <= all_ones ? 20'hfffff : bcd[23:4];
+            if (phase == 23 && matches_map) begin
+                case (index)
+                    15: lap_digits <= bcd[23:4];
+                    21: records[0] <= digits;
+                    25: records[1] <= digits;
+                    30: delta_digits <= digits;
+                    37: records[2] <= digits;
+                    41: records[3] <= digits;
+                    45: records[4] <= digits;
                     default: ;
                 endcase
-                index <= field_index; state <= FETCH;
             end
-            default: state <= IDLE;
-        endcase
+        end
     end
 endmodule
