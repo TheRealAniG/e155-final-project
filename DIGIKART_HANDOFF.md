@@ -40,6 +40,12 @@ Run `git fetch origin`, `git switch mcu-map-physics-splits`, then `git pull --ff
 
 SW0–SW3 are active-low and need internal pull-ups. SW4 is the dedicated MCU reset. SW5 drives the separate FPGA hardware reset net and triggers reconfiguration. **The first selector can use SW2, SW3 and the joystick while keeping SW0 available for the existing reset.** Current gameplay uses PB0/PB1 for the joystick, PA5 for throttle and PA10 for brake. [E155 v4 schematic, pushbuttons at lower left](https://hmc-e155.github.io/assets/doc/E155%20Development%20Board%20Schematic.pdf) · [Board reset behavior](https://hmc-e155.github.io/tutorials/tutorial-posts/dev-board-assembly/) · [Current FPGA pin assignments](FPGA/radiant/prototype.pdc)
 
+## Physical controller for the demo
+
+- Tidy and label the joystick and throttle wiring before mounting them. Leave enough slack to open the box and keep the programming and reset buttons accessible.
+- Cut openings in a cardboard box for the joystick and throttle. Check the spacing with the box in hand, then mount both controls so the joystick can move in every direction and the throttle can reach both stops.
+- Drive a lap using the finished controller to check that the cardboard clears the controls and the wiring stays connected during play.
+
 ## Decision before ghost work: what survives a map change?
 
 Today BEST, LAST and the reference splits live in the running race session. There is no per-map record store or power-off save. **Proposed first pass:** keep one RAM record per map ID. Store the best lap time and its three cumulative checkpoint times together. An unplayed map opens with dashes. Returning to a played map restores its own best. Decide whether LAST clears on selection or restores the previous lap on that map. Starting an attempt always clears the live timer and current split.
