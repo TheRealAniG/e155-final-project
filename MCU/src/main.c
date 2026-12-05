@@ -39,6 +39,10 @@ static uint8_t lab_status[STATUS_SIZE];
 static volatile uint8_t lab_command;
 static volatile uint16_t lab_sequence;
 static volatile uint16_t lab_expected_offset;
+#if LAB_MODE == LAB_HUD_TEST
+// -1 until sampled, -2 for an invalid reply, otherwise the FPGA error byte.
+static volatile int lab_display_error = -1;
+#endif
 
 static uint16_t readBE16(const uint8_t *bytes)
 {
@@ -255,6 +259,12 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
                 hud.cosQ8 = (int16_t)(cosf(car.heading) * 256.0f);
                 hud.sinQ8 = (int16_t)(sinf(car.heading) * 256.0f);
                 fpgaSendRaceDisplay(displaySequence++, &hud);
+                if ((displaySequence & 63u) == 1u) {
+                    spiReadBuffer(0xA7, lab_status, sizeof(lab_status));
+                    lab_display_error = lab_status[0] == 0x5A &&
+                                        lab_status[1] == 1 && statusCrcMatches(lab_status)
+                                      ? lab_status[8] : -2;
+                }
 #else
                 fpgaSendCarState(
                     (int16_t)car.x,

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<userSetting name="C:/Users/thanderson/Documents/GitHub/e155-final-project/FPGA/radiant/promote.xml" version="Diamond (64-bit) 2026.1.0.37.0" date="Wed Dec 02 19:33:46 2026" vendor="Lattice Semiconductor Corporation" >
+<userSetting name="C:/Users/thanderson/Documents/GitHub/e155-final-project/FPGA/radiant/promote.xml" version="Diamond (64-bit) 2026.1.0.37.0" date="Fri Dec 04 17:10:08 2026" vendor="Lattice Semiconductor Corporation" >
   <msg mid="2043310" type="Info" internal="true" />
   <msg mid="35901328" type="Info" internal="true" />
-  <msg mid="35901209" type="Warning" internal="true" />
   <msg mid="2043330" type="Warning" internal="true" />
+  <msg mid="35901209" type="Warning" internal="true" />
   <msg mid="35931002" type="Warning" internal="true" />
   <msg mid="35901142" type="Warning" internal="true" />
   <msg mid="35901220" type="Warning" internal="true" />
@@ -19,4 +19,5 @@
   <msg mid="2043875" type="Warning" internal="true" />
   <msg mid="2043128" type="Error" internal="true" />
   <msg mid="2043072" type="Error" internal="true" />
+  <msg mid="2043927" type="Warning" internal="true" />
 </userSetting>
