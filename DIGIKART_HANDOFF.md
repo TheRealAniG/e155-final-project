@@ -52,8 +52,8 @@ Today BEST, LAST and the reference splits live in the running race session. Ther
 
 Handle power-cycle persistence separately. If it matters for the demo, first agree which data survives: times and splits only, or the matching ghost as well. A saved best time can outlive a RAM-only ghost. Include a map revision in persistent records so an edited course starts with a clean reference.
 
-## Ghost car after navigation
+## Fastest-lap ghost
 
-Proposed behavior: the first valid lap creates the reference. Record timestamped poses during the next attempt in a separate buffer and replace the best time, splits and ghost together only on a faster valid finish. A slower lap still updates LAST. Decide on sample rate, maximum lap length and how many maps retain a ghost after budgeting MCU RAM.
+On `ghost-car_map-select`, the MCU records position and heading from the forward start crossing and plays the best completed lap against that same timer. Two buffers use about 12 KB total. Sampling starts at 32 ms intervals. When a buffer fills, the recorder keeps alternate samples and doubles the interval. Replay interpolates between samples, including the exact finish. The ghost disappears after its recorded finish. The first valid lap or a strictly faster lap promotes the new recording; ties and slower laps preserve the best. Storage currently lasts for the active map session.
 
-The requested visual is a roughly half-opacity second car. The MCU would replay poses and the FPGA would draw it behind the player. Agree on the replay clock before implementing: forward throttle launches the ghost on the approach, while official lap time begins at the finish stripe. Record the launch-to-stripe interval separately so a slow approach cannot shift the whole timed comparison. Test a slower lap, a new best and a map switch with distinct ghosts.
+The FPGA uses the pale palette and draws the rotatable ghost behind the driver. The display payload remains 48 bytes. Byte 33 enables the ghost, 34–37 carry X/Y and 38–41 carry signed Q8 cosine/sine, all words big-endian. Bytes 42–45 remain available. A6 command and A7 status traffic remain active. The FPGA no longer accepts the old A5 pose-only diagnostics.

@@ -20,6 +20,7 @@ module tb_fpga_top;
     fpga_top #(
         .BITMAP("../../assets/car.mem"),
         .PALETTE("../../assets/car_palette.mem"),
+        .GHOST_PALETTE("../../assets/ghost_palette.mem"),
         .MAP_FILE("../../assets/maps/rectangle.mem"),
         .UPLOAD_PALETTE("../../assets/maps/palette_v1.mem")
     ) dut (
@@ -34,21 +35,6 @@ module tb_fpga_top;
         .vga_vsync(vga_vsync)
     );
 
-    task automatic send_pose(input int px, py, pc, ps);
-        logic [79:0] packet;
-        logic [7:0] sum;
-        packet = {8'ha5, 16'(px), 16'(py), 16'(pc), 16'(ps), 8'h00};
-        sum = 0;
-        for (int b = 1; b < 10; b++) sum ^= packet[8*b +: 8];
-        packet[7:0] = sum;
-        #73; spi_cs_n = 0; #250;
-        for (int b = 79; b >= 0; b--) begin
-            spi_mosi = packet[b];
-            #200; spi_sck = 1;
-            #200; spi_sck = 0;
-        end
-        #100; spi_cs_n = 1; #350;
-    endtask
 
     function automatic logic [15:0] crc_byte(input logic [15:0] crc, input logic [7:0] data);
         logic [15:0] value;
@@ -145,10 +131,6 @@ module tb_fpga_top;
         displayed_pixel(144,100,12'h111); // new finish at X=144
         displayed_pixel(320,100,12'h445); // old finish at X=320 is gone
         displayed_pixel(544,240,12'h445); // old fixed checkpoint arch is gone
-        send_pose(320,240,0,256);
-        wait(dut.spi_active);#1;
-        if(dut.car_center_x!==320||dut.car_center_y!==240||dut.sin_q8!==256)
-            $fatal(1,"Live A5 pose after upload failed");
         command_header('h20,99,48);
         upload_packet[6]=2; upload_packet[8]=1; // RACING, map 0, running
         {upload_packet[10],upload_packet[11]}=16'd310;
@@ -157,6 +139,10 @@ module tb_fpga_top;
         {upload_packet[18],upload_packet[19],upload_packet[20],upload_packet[21]}=32'd12345;
         upload_packet[32]=0; // finish, MCU computed a 1.250 s advantage
         {upload_packet[33],upload_packet[34],upload_packet[35],upload_packet[36]}=32'd1250;
+        upload_packet[39]=1;
+        {upload_packet[46],upload_packet[47]}=-16'sd256; // ghost facing up
+        {upload_packet[40],upload_packet[41]}=16'd330;
+        {upload_packet[42],upload_packet[43]}=16'd252;
         upload_packet[52]=1;
         upload_packet[38]=1;
         send_command(48); wait_ack(40,'h12,4800,2);
@@ -169,6 +155,16 @@ module tb_fpga_top;
         displayed_pixel(16,18,12'h063); // finish delta ahead
         displayed_pixel(544,2,12'h112); // B of BEST, aligned with LAP
         displayed_pixel(544,18,12'h112); // L of LAST
+        if ($signed(dut.ghost_sin)!==-256) $fatal(1,"ghost heading");
+        displayed_pixel(330,252,12'h8ac); // stationary ghost center
+        {upload_packet[10],upload_packet[11]}=16'd350;
+        {upload_packet[40],upload_packet[41]}=16'd350;
+        {upload_packet[44],upload_packet[45]}=16'd256;
+        {upload_packet[46],upload_packet[47]}=0;
+        send_command(48);
+        wait(dut.ghost_cos==256);
+        if(dut.ghost_x!==350 || dut.display_pose[41:31]!==350) $fatal(1,"moving ghost and player");
+        displayed_pixel(350,252,12'h111); // player covers the ghost
         command_header('h13,41,0);send_command(0);wait_ack(41,'h13,0,0);
         wait(dut.uploaded_blank);
         repeat(8)@(posedge clk_pix);#1;
@@ -221,26 +217,6 @@ module tb_fpga_top;
         displayed_pixel(256,228,12'h112); // first stroke of Digikart
         displayed_pixel(268,228,12'hfff); // inter-character space
         displayed_pixel(256,244,12'h112); // bottom stroke of D with the race HUD disabled
-        // Exercise the real top-level receiver/mux while a frame is visible.
-        wait (dut.visible);
-        frame_x = dut.car_center_x; frame_y = dut.car_center_y;
-        send_pose(400, 220, 0, -256);
-        send_pose(420, 240, 181, 181);
-        if (dut.spi_active || dut.car_center_x !== frame_x || dut.car_center_y !== frame_y)
-            $fatal(1, "SPI pose changed a visible frame");
-        wait (dut.spi_active);
-        #1ns;
-        if (dut.visible || dut.car_center_x !== 420 || dut.car_center_y !== 240 ||
-            dut.cos_q8 !== 181 || dut.sin_q8 !== 181)
-            $fatal(1, "Top-level SPI frame commit failed");
-        wait (dut.visible);
-        repeat (800 * 480) begin
-            @(negedge clk_pix);
-            if (dut.car_center_x !== 420 || dut.car_center_y !== 240 ||
-                dut.cos_q8 !== 181 || dut.sin_q8 !== 181)
-                $fatal(1, "SPI pose changed without a new packet");
-        end
-
         upload_test_map();
         // Assert reset away from a clock edge and require immediate black.
         @(negedge clk_pix);
@@ -251,7 +227,7 @@ module tb_fpga_top;
             $fatal(1, "Reset must drive black RGB and inactive syncs");
         if (dut.car_center_x !== 96 || dut.car_center_y !== 96)
             $fatal(1, "Reset did not restore demo pose");
-        $display("PASS: VGA timing, legacy/live pose, full MCU map upload, A7 ACKs, blanking, displayed tile/finish pixels, spawn and reset");
+        $display("PASS: VGA timing, live pose, full MCU map upload, A7 ACKs, blanking, displayed tile/finish pixels, spawn and reset");
         $finish;
     end
 

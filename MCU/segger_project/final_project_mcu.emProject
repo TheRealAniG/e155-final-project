@@ -62,6 +62,8 @@
       <configuration Name="Common" filter="c;cpp;cxx;cc;h;s;asm;inc" />
       <configuration Name="Debug" build_exclude_from_build="No" />
       <file file_name="../src/FpgaLink.c" />
+      <file file_name="../src/GhostLap.c" />
+      <file file_name="../src/GhostLap.h" />
       <file file_name="../src/FpgaLink.h" />
       <file file_name="../src/InputProcessing.c" />
       <file file_name="../src/InputProcessing.h" />

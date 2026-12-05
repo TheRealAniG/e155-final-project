@@ -18,6 +18,7 @@ module tb_uploaded_scene;
     always_ff @(posedge clk) tile_q <= tiles[address];
     race_scene #(.UPLOAD_SUPPORT(1), .BITMAP("../../assets/car.mem"),
         .PALETTE("../../assets/car_palette.mem")) dut (
+        .ghost_visible(1'b0), .ghost_x(10'd0), .ghost_y(10'd0),
         .clk_pix(clk), .visible(visible), .sx(sx), .sy(sy), .car_center_x(cx), .car_center_y(cy),
         .cos_q8(c), .sin_q8(s), .uploaded_mode(1'b1), .uploaded_blank(blank),
         .reset_n(reset_n), .uploaded_metadata_load(load_metadata), .uploaded_overlay_ready(overlay_ready),
