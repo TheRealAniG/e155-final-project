@@ -149,6 +149,26 @@ module tb_fpga_top;
         wait(dut.spi_active);#1;
         if(dut.car_center_x!==320||dut.car_center_y!==240||dut.sin_q8!==256)
             $fatal(1,"Live A5 pose after upload failed");
+        command_header('h20,99,48);
+        upload_packet[6]=2; upload_packet[8]=1; // RACING, map 0, running
+        {upload_packet[10],upload_packet[11]}=16'd310;
+        {upload_packet[12],upload_packet[13]}=16'd252;
+        {upload_packet[14],upload_packet[15]}=16'd256;
+        {upload_packet[18],upload_packet[19],upload_packet[20],upload_packet[21]}=32'd12345;
+        upload_packet[32]=0; // finish, MCU computed a 1.250 s advantage
+        {upload_packet[33],upload_packet[34],upload_packet[35],upload_packet[36]}=32'd1250;
+        upload_packet[52]=1;
+        upload_packet[38]=1;
+        send_command(48); wait_ack(40,'h12,4800,2);
+        wait(dut.time_active);
+        #1;
+        if(dut.lap_digits!==20'h01234 || dut.delta_digits!==20'h00125 ||
+           !dut.split_ahead || !dut.split_visible || dut.i_RACE_SCENE.car_center_x!==310)
+            $fatal(1,"DISPLAY_STATE time, split, or pose mismatch");
+        displayed_pixel(16,2,12'h112); // first stroke of LAP
+        displayed_pixel(16,18,12'h063); // finish delta ahead
+        displayed_pixel(544,2,12'h112); // B of BEST, aligned with LAP
+        displayed_pixel(544,18,12'h112); // L of LAST
         command_header('h13,41,0);send_command(0);wait_ack(41,'h13,0,0);
         wait(dut.uploaded_blank);
         repeat(8)@(posedge clk_pix);#1;
@@ -169,7 +189,7 @@ module tb_fpga_top;
         repeat (800 * 525) begin
             @(posedge clk_pix);
             // Capture the pre-edge scene and syncs, before NBA updates.
-            expected_rgb = {dut.rgb[23:20], dut.rgb[15:12], dut.rgb[7:4]};
+            expected_rgb = dut.hud_opaque ? {dut.hud_rgb[23:20], dut.hud_rgb[15:12], dut.hud_rgb[7:4]} : {dut.rgb[23:20], dut.rgb[15:12], dut.rgb[7:4]};
             expected_hsync = dut.hsync_q[3];
             expected_vsync = dut.vsync_q[3];
             expected_visible = dut.i_RACE_SCENE.visible_q[3];
@@ -198,6 +218,9 @@ module tb_fpga_top;
         if (frame_x !== 100 || frame_y !== 96)
             $fatal(1, "Demo motion did not advance during blanking");
 
+        displayed_pixel(256,228,12'h112); // first stroke of Digikart
+        displayed_pixel(268,228,12'hfff); // inter-character space
+        displayed_pixel(256,244,12'h112); // bottom stroke of D with the race HUD disabled
         // Exercise the real top-level receiver/mux while a frame is visible.
         wait (dut.visible);
         frame_x = dut.car_center_x; frame_y = dut.car_center_y;
