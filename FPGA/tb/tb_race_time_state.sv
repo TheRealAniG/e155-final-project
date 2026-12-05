@@ -5,7 +5,8 @@ module tb_race_time_state;
     wire reading, active, ahead, split_visible;
     wire [7:0] payload_address;
     wire [41:0] pose;
-    wire [19:0] lap_digits, delta_digits;
+    wire [19:0] lap_digits, delta_digits, record_digits;
+    logic [2:0] record_row=0;
     wire [3:0] split_gate;
     logic [7:0] payload[0:47];
     always #5 clk=~clk;
@@ -23,34 +24,39 @@ module tb_race_time_state;
     task automatic frame;
         @(negedge clk); vblank_tick=1;
         @(negedge clk); vblank_tick=0;
-        repeat (90) @(negedge clk); // finish the formatter during vertical blank
+        repeat (300) @(negedge clk); // finish the formatter during vertical blank
     endtask
     initial begin
         foreach(payload[i]) payload[i]=0;
         repeat(2) @(negedge clk); reset_n=1;
-        send(2,0,1,4432,4432,1);
+        payload[46]=1;
+        {payload[18],payload[19],payload[20],payload[21]}=32'd11234;
+        {payload[22],payload[23],payload[24],payload[25]}=32'd10123;
+        {payload[34],payload[35],payload[36],payload[37]}=32'd9876;
+        {payload[38],payload[39],payload[40],payload[41]}=32'd10123;
+        {payload[42],payload[43],payload[44],payload[45]}=32'hffffffff;
+        send(2,0,1,4432,568,1);
         if(active!==0) $fatal(1,"mid-frame publication");
         frame();
         if(!active || !ahead || !split_visible || split_gate!=1 ||
            lap_digits!==20'h00443 || delta_digits!==20'h00056) $fatal(1,"CP1 ahead");
-        repeat(170) frame();
-        send(2,0,1,9521,4432,1); frame();
-        if(split_visible || lap_digits!==20'h00952) $fatal(1,"duplicate renewed popup");
-        send(2,0,2,10800,10750,2);
-        if(split_visible) $fatal(1,"mid-frame split");
-        frame();
+        if(record_digits!==20'h01123) $fatal(1,"last lap");
+        record_row=1; #1; if(record_digits!==20'h01012) $fatal(1,"race best");
+        record_row=2; #1; if(record_digits!==20'h00987) $fatal(1,"map first");
+        record_row=3; #1; if(record_digits!==20'h01012) $fatal(1,"map second");
+        record_row=4; #1; if(record_digits!==20'hfffff) $fatal(1,"map third missing");
+        repeat(175) frame();
+        if(!split_visible) $fatal(1,"split expired");
+        payload[46]=0;
+        send(2,0,2,10800,750,2); frame();
         if(!split_visible || ahead || delta_digits!==20'h00075) $fatal(1,"CP2 behind");
-        send(2,0,3,15000,15000,3); frame();
-        if(ahead || !split_visible || delta_digits!==0) $fatal(1,"CP3 on pace");
+        send(2,0,3,15000,-1,3); frame();
+        if(!split_visible || split_gate!=3 || delta_digits!==20'hfffff) $fatal(1,"no reference");
         send(2,0,255,0,-1,0); frame();
         if(split_visible || lap_digits!==0) $fatal(1,"race reset");
-        send(2,0,1,32'hffffffff,32'hfffffffe,1); frame();
-        if(lap_digits!==20'h99999 || delta_digits!==20'h99999) $fatal(1,"time saturation");
         send(0,0,255,0,-1,0); frame();
         if(active || split_visible) $fatal(1,"home did not clear");
-        send(2,1,1,100,100,1); frame();
-        if(active) $fatal(1,"wrong map");
-        $display("PASS: fixed checkpoint deltas, BCD, frame latch, popup expiry, reset, saturation and map ID");
+        $display("PASS: rolling start display, persistent splits, race and map times");
         $finish;
     end
 endmodule

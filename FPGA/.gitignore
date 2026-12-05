@@ -1,5 +1,6 @@
 # Radiant implementation output
-/radiant/impl_*/
+/radiant/impl_*/*
+!/radiant/impl_*/*.bin
 
 # Local Radiant session files
 /radiant/.build_status

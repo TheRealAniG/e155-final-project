@@ -1,9 +1,5 @@
-// Save the compact prefix of each validated DISPLAY_STATE into alternate EBR
-// banks. At vblank, decode the latest complete bank. A new 56-byte SPI frame
-// takes much longer than the 34 clocks needed to consume the selected bank.
-module race_time_state #(
-    parameter logic [15:0] CP1_MS=5000, CP2_MS=10000, CP3_MS=15000, FINISH_MS=20000
-) (
+// Display snapshots are copied on packet completion and formatted in vertical blank.
+module race_time_state (
     input logic clk, reset_n, map_ready, start, vblank_tick,
     input logic [7:0] map_id, payload_data,
     output logic reading,
@@ -11,6 +7,8 @@ module race_time_state #(
     output logic active,
     output logic [41:0] pose,
     output logic [19:0] lap_digits, delta_digits, // packed BCD seconds xxx.xx
+    input logic [2:0] record_row,
+    output logic [19:0] record_digits,
     output logic [3:0] split_gate,
     output logic split_visible, ahead
 );
@@ -36,7 +34,7 @@ module race_time_state #(
             PRIME: copy_state <= COPY;
             COPY: begin
                 copy_index <= copy_index+1'b1;
-                if (copy_index == 32) begin
+                if (copy_index == 46) begin
                     write_bank <= !write_bank; snapshot_valid <= 1; copy_state <= WAIT_PACKET;
                 end
             end
@@ -44,33 +42,17 @@ module race_time_state #(
         endcase
     end
 
-    typedef enum logic [3:0] {IDLE, FETCH, DECODE, START_CONVERT, CONVERT,
-        SAVE_DIGITS, SUBTRACT_TARGET, ABS_DELTA, PUBLISH} state_t;
+    typedef enum logic [2:0] {IDLE, FETCH, DECODE, START_CONVERT, CONVERT, SAVE_DIGITS} state_t;
     state_t state;
     logic [5:0] field_index;
     logic racing;
-    logic [20:0] time_ms;
+    logic [19:0] time_ms, binary_ms;
     logic overflow_ms, all_ones;
-    logic [7:0] gate;
-    logic [15:0] event_seq, shown_event, reference_ms;
-    logic [21:0] difference_ms;
-    logic have_reference, shown_valid;
-    logic [7:0] popup_frames;
-    logic [19:0] binary_ms;
     logic [23:0] bcd, adjusted;
     logic [4:0] remaining;
-    logic converting_delta;
-    assign split_visible = active && popup_frames != 0;
-
+    logic [19:0] records [0:4]; // last, best, ranks 1..3
+    assign record_digits = records[record_row];
     always_comb begin
-        have_reference = map_id == 0;
-        case (gate)
-            0: reference_ms = FINISH_MS;
-            1: reference_ms = CP1_MS;
-            2: reference_ms = CP2_MS;
-            3: reference_ms = CP3_MS;
-            default: begin have_reference = 0; reference_ms = 0; end
-        endcase
         adjusted = bcd;
         for (int i=0; i<6; i++)
             if (bcd[4*i +: 4] >= 5) adjusted[4*i +: 4] = bcd[4*i +: 4] + 4'd3;
@@ -80,11 +62,11 @@ module race_time_state #(
     // vertical blank, well before VGA resumes scanning the first visible row.
     always_ff @(posedge clk) begin
         if (!reset_n) begin
-            state <= IDLE; active <= 0; shown_valid <= 0; popup_frames <= 0;
+            state <= IDLE; active <= 0; split_visible <= 0;
         end else case (state)
             IDLE: if (vblank_tick) begin
                 if (!map_ready || !snapshot_valid) begin
-                    active <= 0; shown_valid <= 0; popup_frames <= 0;
+                    active <= 0; split_visible <= 0;
                 end else begin
                     display_bank <= !write_bank; index <= 0; state <= FETCH;
                 end
@@ -99,7 +81,7 @@ module race_time_state #(
                 case (field_index)
                     0: begin
                         racing <= field==2;
-                        if (field<2) begin active<=0; shown_valid<=0; popup_frames<=0; end
+                        if (field<2) begin active<=0; split_visible<=0; end
                     end
                     1: begin
                         if (!racing || field!=map_id) state<=IDLE;
@@ -113,34 +95,25 @@ module race_time_state #(
                     9: pose[17:10] <= field;
                     10: pose[9:8] <= field[1:0];
                     11: pose[7:0] <= field;
-                    12,27: begin
-                        time_ms <= {13'b0,field}; overflow_ms <= |field;
-                        all_ones <= &field;
+                    12,18,22,27,34,38,42: begin
+                        time_ms <= {12'b0,field}; overflow_ms <= |field; all_ones <= &field;
                     end
-                    13,28: begin
-                        time_ms <= {time_ms[12:0],field};
-                        overflow_ms <= overflow_ms || |field[7:5];
+                    13,19,23,28,35,39,43: begin
+                        time_ms <= {time_ms[11:0],field};
+                        overflow_ms <= overflow_ms || |field[7:4];
                         all_ones <= all_ones && (&field);
                     end
-                    14,15,29,30: begin
-                        time_ms <= {time_ms[12:0],field};
-                        all_ones <= all_ones && (&field);
-                        if (field_index==15) begin converting_delta<=0; state<=START_CONVERT; end
+                    14,20,24,29,36,40,44: begin
+                        time_ms <= {time_ms[11:0],field}; all_ones <= all_ones && (&field);
                     end
-                    26: gate <= field;
-                    31: event_seq[15:8] <= field;
-                    32: begin event_seq[7:0] <= field; state<=SUBTRACT_TARGET; end
+                    15,21,25,30,37,41,45: begin
+                        time_ms <= {time_ms[11:0],field}; all_ones <= all_ones && (&field);
+                        state <= START_CONVERT;
+                    end
+                    26: begin split_gate <= field[3:0]; split_visible <= field != 8'hff; end
+                    46: begin ahead <= field[0]; active <= 1; state <= IDLE; end
                     default: ;
                 endcase
-            end
-            SUBTRACT_TARGET: begin
-                difference_ms <= {1'b0,time_ms}-{6'b0,reference_ms};
-                state <= ABS_DELTA;
-            end
-            ABS_DELTA: begin
-                ahead <= !overflow_ms && difference_ms[21];
-                time_ms <= difference_ms[21] ? -difference_ms[20:0] : difference_ms[20:0];
-                converting_delta <= 1; state <= START_CONVERT;
             end
             START_CONVERT: begin
                 binary_ms <= overflow_ms || time_ms>999999 ? 20'd999999 : time_ms[19:0];
@@ -153,17 +126,19 @@ module race_time_state #(
                 if (remaining == 1) state <= SAVE_DIGITS;
             end
             SAVE_DIGITS: begin
-                if (converting_delta) begin delta_digits <= bcd[23:4]; state <= PUBLISH; end
-                else begin lap_digits <= bcd[23:4]; index <= 26; state <= FETCH; end
-            end
-            PUBLISH: begin
-                active <= 1; split_gate <= gate[3:0];
-                if (!have_reference || all_ones) begin
-                    shown_valid <= 0; popup_frames <= 0;
-                end else if (!shown_valid || event_seq != shown_event) begin
-                    shown_valid <= 1; shown_event <= event_seq; popup_frames <= 171;
-                end else if (popup_frames != 0) popup_frames <= popup_frames-1'b1;
-                state <= IDLE;
+                // field_index already points past the converted field. Re-prime
+                // the synchronous snapshot read before continuing the scan.
+                case (field_index)
+                    16: lap_digits <= bcd[23:4];
+                    31: delta_digits <= all_ones ? 20'hfffff : bcd[23:4];
+                    22: records[0] <= all_ones ? 20'hfffff : bcd[23:4];
+                    26: records[1] <= all_ones ? 20'hfffff : bcd[23:4];
+                    38: records[2] <= all_ones ? 20'hfffff : bcd[23:4];
+                    42: records[3] <= all_ones ? 20'hfffff : bcd[23:4];
+                    46: records[4] <= all_ones ? 20'hfffff : bcd[23:4];
+                    default: ;
+                endcase
+                index <= field_index; state <= FETCH;
             end
             default: state <= IDLE;
         endcase

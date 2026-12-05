@@ -145,6 +145,28 @@ static int uploadTestMap(void)
 
 #endif // LAB_MODE == LAB_MAP_UPLOAD
 
+#if LAB_MODE == LAB_HUD_TEST
+// Session records for the single playable map. Keep across three-lap restarts.
+static uint32_t bestCheckpoints[MAP_MAX_CHECKPOINTS];
+
+static void scoreLap(FpgaRaceDisplay *hud, const uint32_t *checkpoints, unsigned count)
+{
+    uint32_t time = hud->elapsedMs;
+    hud->lastLapMs = time;
+    if (time < hud->bestLapMs) hud->bestLapMs = time;
+    if (time < hud->topMs[0]) {
+        for (unsigned i = 0; i < count; ++i) bestCheckpoints[i] = checkpoints[i];
+    }
+    unsigned rank = 0;
+    while (rank < 3 && hud->topMs[rank] <= time) ++rank;
+    if (rank < 3) {
+        for (unsigned i = 2; i > rank; --i) hud->topMs[i] = hud->topMs[i-1];
+        hud->topMs[rank] = time;
+        if (hud->topCount < 3) ++hud->topCount;
+    }
+}
+#endif
+
 #if LAB_MODE != LAB_A6_WIRE
 
 static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
@@ -166,11 +188,14 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
     unsigned int update_count = 0;
 #if LAB_MODE == LAB_HUD_TEST
     FpgaRaceDisplay hud = {
-        .mapId = test_map.id, .nextGate = test_map.checkpoint_count ? 1 : 0,
+        .mapId = test_map.id, .nextGate = 0,
         .lastLapMs = UINT32_MAX, .bestLapMs = UINT32_MAX,
         .splitGate = UINT8_MAX, .splitMs = UINT32_MAX
     };
     uint16_t displaySequence = 0;
+    uint32_t checkpoints[MAP_MAX_CHECKPOINTS];
+    bool waitForRelease = false;
+    for (unsigned i = 0; i < 3; ++i) hud.topMs[i] = UINT32_MAX;
 #endif
 
     for (;;) {
@@ -182,21 +207,41 @@ static void driveCar(float spawn_x, float spawn_y, float spawn_heading)
 
 #if LAB_MODE == LAB_HUD_TEST
             float oldX = car.x, oldY = car.y;
-            updateMapPhysics(&car, &inputs, PHYSICS_DT, &test_map);
-            ++hud.elapsedMs;
+            if (waitForRelease && inputs.throttle <= 0.05f) waitForRelease = false;
+            if (!waitForRelease) updateMapPhysics(&car, &inputs, PHYSICS_DT, &test_map);
+            if (hud.running) ++hud.elapsedMs;
             const RaceGate *gate = hud.nextGate ? &test_map.checkpoints[hud.nextGate-1] : &test_map.finish;
             if (crossedGate(gate, oldX, oldY, car.x, car.y)) {
-                hud.splitGate = hud.nextGate;
-                hud.splitMs = hud.elapsedMs;
-                ++hud.eventSeq;
-                if (hud.nextGate == 0) {
-                    ++hud.completedLaps;
-                    hud.lastLapMs = hud.elapsedMs;
-                    if (hud.elapsedMs < hud.bestLapMs) hud.bestLapMs = hud.elapsedMs;
-                    hud.elapsedMs = 0;
+                if (!hud.running) {
+                    hud.running = 1;
+                    hud.completedLaps = 0;
+                    hud.lastLapMs = hud.bestLapMs = UINT32_MAX;
+                    hud.splitGate = UINT8_MAX;
+                    hud.splitMs = UINT32_MAX;
                     hud.nextGate = test_map.checkpoint_count ? 1 : 0;
                 } else {
-                    hud.nextGate = hud.nextGate == test_map.checkpoint_count ? 0 : hud.nextGate+1;
+                    hud.splitGate = hud.nextGate;
+                    hud.splitMs = UINT32_MAX;
+                    if (hud.topCount) {
+                        uint32_t target = hud.nextGate ? bestCheckpoints[hud.nextGate-1] : hud.topMs[0];
+                        hud.ahead = hud.elapsedMs < target;
+                        hud.splitMs = hud.ahead ? target - hud.elapsedMs : hud.elapsedMs - target;
+                    }
+                    ++hud.eventSeq;
+                    if (hud.nextGate) {
+                        checkpoints[hud.nextGate-1] = hud.elapsedMs;
+                        hud.nextGate = hud.nextGate == test_map.checkpoint_count ? 0 : hud.nextGate+1;
+                    } else {
+                        scoreLap(&hud, checkpoints, test_map.checkpoint_count);
+                        hud.elapsedMs = 0;
+                        if (++hud.completedLaps == 3) {
+                            hud.running = 0;
+                            waitForRelease = true;
+                            initVehiclePhysics(&car, spawn_x, spawn_y, spawn_heading);
+                        } else {
+                            hud.nextGate = test_map.checkpoint_count ? 1 : 0;
+                        }
+                    }
                 }
             }
 #else

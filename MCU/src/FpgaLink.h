@@ -20,15 +20,16 @@
 void fpgaSendCarState(int16_t x, int16_t y,
                       int16_t cosQ8, int16_t sinQ8);
 
-// Racing fields used by the HUD board test. Split time is cumulative from
-// lap start. Use UINT8_MAX / UINT32_MAX until the first crossing.
+// Racing fields used by the HUD board test. Split time is an absolute delta against
+// the map record. Use UINT8_MAX / UINT32_MAX until the first crossing.
 typedef struct {
     uint8_t mapId, nextGate, splitGate;
     int16_t x, y, cosQ8, sinQ8;
     uint32_t elapsedMs, splitMs;
     uint16_t eventSeq;
     uint16_t completedLaps;
-    uint32_t lastLapMs, bestLapMs;
+    uint32_t lastLapMs, bestLapMs, topMs[3];
+    uint8_t running, ahead, topCount;
 } FpgaRaceDisplay;
 
 void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state);

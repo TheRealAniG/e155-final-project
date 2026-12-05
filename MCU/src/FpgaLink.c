@@ -103,7 +103,7 @@ void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
     writeA6Header(packet, 0x20, sequence, DISPLAY_SIZE);
     payload[0] = 2; // RACING
     payload[1] = state->mapId;
-    payload[2] = 1; // running
+    payload[2] = state->running;
     payload[3] = state->nextGate;
     writeU16BE(payload + 4, (uint16_t)state->x);
     writeU16BE(payload + 6, (uint16_t)state->y);
@@ -116,7 +116,10 @@ void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
     payload[26] = state->splitGate;
     writeU32BE(payload + 27, state->splitMs);
     writeU16BE(payload + 31, state->eventSeq);
-    memset(payload + 34, 0xff, 12); // Three empty leaderboard slots.
+    payload[33] = state->topCount;
+    for (unsigned i = 0; i < 3; ++i)
+        writeU32BE(payload + 34 + 4*i, state->topMs[i]);
+    payload[46] = state->ahead; // Sign of the magnitude at offset 27.
     writeU16BE(packet + CRC_OFFSET, crc16CcittFalse(packet, CRC_OFFSET));
     spiWriteBuffer(packet, sizeof(packet));
 }

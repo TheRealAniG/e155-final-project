@@ -28,7 +28,8 @@ module fpga_top #(
     wire display_packet = command_code == 8'h20;
     wire time_reading, time_active, split_visible, split_ahead, hud_opaque;
     wire [41:0] display_pose;
-    wire [19:0] lap_digits, delta_digits;
+    wire [19:0] lap_digits, delta_digits, record_digits;
+    wire [2:0] record_row;
     wire [3:0] split_gate;
     wire [23:0] hud_rgb;
     assign payload_address = time_reading ? time_payload_address : map_payload_address;
@@ -150,12 +151,13 @@ module fpga_top #(
         .map_id(uploaded_map_id), .start(command_valid && display_packet),
         .reading(time_reading), .payload_address(time_payload_address), .payload_data(payload_data),
         .vblank_tick(vblank_tick), .active(time_active), .pose(display_pose),
-        .lap_digits(lap_digits), .delta_digits(delta_digits), .split_gate(split_gate),
+        .record_row(record_row), .record_digits(record_digits), .lap_digits(lap_digits), .delta_digits(delta_digits), .split_gate(split_gate),
         .split_visible(split_visible), .ahead(split_ahead)
     );
     race_time_hud i_HUD (
-        .clk(clk_pix), .enable(time_active && visible && uploaded_mode && !uploaded_blank),
-        .sx(sx), .sy(sy), .lap_digits(lap_digits), .delta_digits(delta_digits),
+        .clk(clk_pix), .demo_title(visible && !uploaded_mode && !uploaded_blank && !spi_active),
+        .enable(time_active && visible && uploaded_mode && !uploaded_blank),
+        .sx(sx), .sy(sy), .record_row(record_row), .record_digits(record_digits), .lap_digits(lap_digits), .delta_digits(delta_digits),
         .split_gate(split_gate), .split_visible(split_visible), .ahead(split_ahead),
         .opaque(hud_opaque), .rgb(hud_rgb)
     );
