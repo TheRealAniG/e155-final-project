@@ -64,9 +64,8 @@ module race_time_hud (
     endfunction
     logic [5:0] character;
     // The demo track's grass spans X=[160,480), Y=[160,320).
-    // Keep the title, three cards, and controller hint inside that area.
+    // Keep the title and three cards inside that area.
     wire menu_title = sx >= 256 && sx < 384 && sy >= 176 && sy < 208;
-    wire menu_help = sx >= 288 && sx < 352 && sy >= 288 && sy < 304;
     wire card_row = sy >= 232 && sy < 264;
     wire hairpin_card = sx >= 180 && sx < 264;
     wire stepped_card = sx >= 278 && sx < 362;
@@ -74,40 +73,39 @@ module race_time_hud (
     wire menu_cards = card_row && (hairpin_card || stepped_card || chicane_card);
     wire highlighted = (hairpin_card && menu_slot == 1) ||
                        (stepped_card && menu_slot == 2) || (chicane_card && menu_slot == 3);
-    // The labels start 14 pixels in from their card edges.
-    wire [6:0] label_x = sx[6:0] - (hairpin_card ? 7'd66 : stepped_card ? 7'd36 : 7'd6);
-    logic [47:0] menu_text;
-    logic [2:0] menu_index;
+    // Seven 8-pixel cells centered in each 84-pixel card.
+    wire [10:0] label_start = hairpin_card ? 11'd194 : stepped_card ? 11'd292 : 11'd390;
+    wire [10:0] label_x = sx - label_start;
+    wire inside_label = menu_cards && label_x < 56 && sy >= 240 && sy < 256;
+    logic [5:0] map_character;
     always_comb begin
-        menu_text = {8{SPACE}};
-        menu_index = sx[5:3];
-        if (menu_title) begin
-            menu_text = {D,I_LO,G_LO,I_LO,K_LO,A_LO,R_LO,T_LO};
-            menu_index = sx[6:4];
-        end else if (menu_help) begin
-            menu_text = {S,W,6'd2,SPACE,P,L,A,Y};
-            menu_index = sx[5:3] ^ 3'd4;
-        end else if (menu_cards && sy >= 240 && sy < 256 && label_x < 56) begin
-            if (hairpin_card) menu_text = {H,A,I,R,P,I,N,SPACE};
-            else if (stepped_card) menu_text = {S,T,E,P,P,E,D,SPACE};
-            else menu_text = {C,H,I,C,A,N,E,SPACE};
-            menu_index = label_x[5:3];
+        map_character = SPACE;
+        if (inside_label) begin
+            case (label_x[5:3])
+                0: map_character = hairpin_card ? H : stepped_card ? S : C;
+                1: map_character = hairpin_card ? A : stepped_card ? T : H;
+                2: map_character = hairpin_card ? I : stepped_card ? E : I;
+                3: map_character = hairpin_card ? R : stepped_card ? P : C;
+                4: map_character = hairpin_card ? P : stepped_card ? P : A;
+                5: map_character = hairpin_card ? I : stepped_card ? E : N;
+                6: map_character = hairpin_card ? N : stepped_card ? D : E;
+                default: map_character = SPACE;
+            endcase
         end
     end
 
-    logic [2:0] menu_color, menu_selected, menu_card_color, menu_hint;
+    logic [2:0] menu_color, menu_selected, menu_card_color;
     logic [14:0] bitmap;
     logic [2:0] row1,row2;
     logic [1:0] col1,col2,col3;
     logic [2:0] coverage, split_color, faster_color, glyph_row;
     wire glyph_ink = col3 < 3 && glyph_row[2-col3];
     always_ff @(posedge clk) begin
-        coverage <= {coverage[1:0], (menu_pixel && (menu_title || menu_cards || menu_help)) || (demo_title && sx>=256 && sx<384 && sy>=224 && sy<256) || enable && ((sx>=16 && sx<96 && sy>=0 && sy<32)
+        coverage <= {coverage[1:0], (menu_pixel && (menu_title || menu_cards)) || (demo_title && sx>=256 && sx<384 && sy>=224 && sy<256) || enable && ((sx>=16 && sx<96 && sy>=0 && sy<32)
                                     || (record_panel && sy>=0 && sy<32))};
         menu_color <= {menu_color[1:0], menu_pixel};
         menu_card_color <= {menu_card_color[1:0], menu_cards};
         menu_selected <= {menu_selected[1:0], menu_cards && highlighted};
-        menu_hint <= {menu_hint[1:0], menu_pixel && menu_help};
         split_color <= {split_color[1:0],enable && split_row};
         faster_color <= {faster_color[1:0],ahead};
         // x=16 starts at character cell 2 modulo 16.
@@ -127,7 +125,8 @@ module race_time_hud (
             11: character <= numeral(digits[3:0]);
             default: character <= SPACE;
         endcase
-        if (demo_title) begin
+        if (menu_pixel) character <= map_character;
+        if (demo_title || (menu_pixel && menu_title)) begin
             case (sx[6:4])
                 0: character <= D;
                 1,3: character <= I_LO;
@@ -138,7 +137,6 @@ module race_time_hud (
                 7: character <= T_LO;
             endcase
         end
-        if (menu_pixel) character <= menu_text[47 - 6*menu_index -: 6];
         row1 <= menu_pixel && menu_title ? (sy[4:2] ^ 3'd4) :
                 demo_title && !menu_pixel ? sy[4:2] : sy[3:1];
         col1 <= (menu_pixel && menu_title) || (demo_title && !menu_pixel) ? sx[3:2] :
@@ -153,7 +151,7 @@ module race_time_hud (
             default: glyph_row <= 0;
         endcase
         col3 <= col2;
-        opaque <= coverage[2] && (!menu_hint[2] || glyph_ink);
+        opaque <= coverage[2];
         if (menu_color[2]) begin
             if (glyph_ink) rgb <= menu_selected[2] ? 24'h101820 : 24'hffffff;
             else if (menu_selected[2]) rgb <= 24'hf2c35b;
