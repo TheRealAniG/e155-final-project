@@ -1,17 +1,13 @@
-// Approved SPI v1 transport; map commands execute in map_upload_controller.
-// A5 publishes complete legacy poses. A6 publishes validated commands and
-// a synchronous payload read port for the future command controller.
+// Six-byte A6 header agreed with Ani: A6 CMD SEQ_H SEQ_L LEN_H LEN_L.
+// A6 publishes validated commands and a synchronous payload read port.
 // A7 snapshots the backend status at CS assertion and returns 32 bytes after
 // its command byte. Snapshot CRC takes 30 clk cycles, less than one SPI byte.
 // Command consumers must drain payload before the next A6 payload arrives;
-// stop-and-wait map commands allow this. A5/A7 do not overwrite the buffer.
+// stop-and-wait map commands allow this. A7 transactions do not overwrite the buffer.
 module spi_game_receiver (
     input logic clk, reset_n, spi_sck, spi_mosi, spi_cs_n,
     output wire spi_miso,
-    output logic pose_valid, packet_error,
-    output logic signed [10:0] pose_x, pose_y,
-    output logic signed [9:0] pose_cos, pose_sin,
-    output logic command_valid,
+    output logic packet_error, command_valid,
     output logic [7:0] command_code,
     output logic [15:0] command_seq, command_length,
     output wire [15:0] command_crc,
@@ -28,24 +24,16 @@ module spi_game_receiver (
     logic transaction_start, transaction_end, partial_byte, byte_valid;
     logic [7:0] rx_byte, tx_byte, byte_count, packet_type;
     logic overflow;
-    logic [79:0] pose_packet;
-    logic [7:0] pose_xor, last_error, data_count, checkpoint_count;
+    logic [7:0] last_error, data_count, checkpoint_count;
     logic [15:0] rx_crc, next_rx_crc, received_crc;
     (* syn_ramstyle = "block_ram" *) logic [7:0] payload [0:255];
     logic [239:0] status_snapshot;
     logic [15:0] status_crc, next_status_crc;
     logic [4:0] status_crc_index;
     logic status_crc_busy;
-    wire signed [15:0] x_word = pose_packet[71:56];
-    wire signed [15:0] y_word = pose_packet[55:40];
-    wire signed [15:0] c_word = pose_packet[39:24];
-    wire signed [15:0] s_word = pose_packet[23:8];
-    wire pose_fits = x_word >= -16'sd1024 && x_word <= 16'sd1023 &&
-                     y_word >= -16'sd1024 && y_word <= 16'sd1023 &&
-                     c_word >= -16'sd256 && c_word <= 16'sd256 &&
-                     s_word >= -16'sd256 && s_word <= 16'sd256;
     wire known_command = command_code == 8'h10 || command_code == 8'h11 ||
-                         command_code == 8'h12 || command_code == 8'h13 || command_code == 8'h20;
+                         command_code == 8'h12 || command_code == 8'h13 || command_code == 8'h20 ||
+                         command_code == 8'h21;
     logic [7:0] frame_error;
     assign command_crc = received_crc;
 
@@ -58,8 +46,8 @@ module spi_game_receiver (
     always_ff @(posedge clk) begin
         payload_data <= payload[payload_address];
         if (reset_n && byte_valid && packet_type == 8'ha6 && command_length <= 131 &&
-            byte_count >= 7 && {8'b0, byte_count} < command_length + 16'd7)
-            payload[byte_count - 8'd7] <= rx_byte;
+            byte_count >= 6 && {8'b0, byte_count} < command_length + 16'd6)
+            payload[byte_count - 8'd6] <= rx_byte;
     end
 
     always_comb begin
@@ -73,16 +61,12 @@ module spi_game_receiver (
         frame_error = 0;
         if (partial_byte) frame_error = 10;
         else case (packet_type)
-            8'ha5: begin
-                if (overflow || byte_count != 10) frame_error = byte_count < 10 ? 10 : 6;
-                else if (pose_xor != 0 || !pose_fits) frame_error = 8;
-            end
             8'ha6: begin
-                if (byte_count < 7) frame_error = 10;
+                if (byte_count < 6) frame_error = 10;
                 else if (command_length > 131) frame_error = 6;
                 else if (overflow ||
-                    {8'b0, byte_count} != command_length + 16'd9)
-                    frame_error = {8'b0, byte_count} < command_length + 16'd9 ? 10 : 6;
+                    {8'b0, byte_count} != command_length + 16'd8)
+                    frame_error = {8'b0, byte_count} < command_length + 16'd8 ? 10 : 6;
                 else if (received_crc != rx_crc) frame_error = 1;
                 else if (!known_command) frame_error = 3;
                 else case (command_code)
@@ -93,6 +77,7 @@ module spi_game_receiver (
                                   command_length != {8'b0, data_count} + 16'd3) frame_error = 6;
                     8'h12, 8'h13: if (command_length != 0) frame_error = 6;
                     8'h20: if (command_length != 48) frame_error = 6;
+                    8'h21: if (command_length != 1) frame_error = 6;
                     default: frame_error = 3;
                 endcase
             end
@@ -104,15 +89,14 @@ module spi_game_receiver (
     always_ff @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
             byte_count <= 0; packet_type <= 0; overflow <= 0;
-            pose_packet <= 0; pose_xor <= 0; rx_crc <= 16'hffff; received_crc <= 0;
+            rx_crc <= 16'hffff; received_crc <= 0;
             data_count <= 0; checkpoint_count <= 0;
             command_code <= 0; command_seq <= 0; command_length <= 0;
-            command_valid <= 0; pose_valid <= 0; packet_error <= 0; last_error <= 0;
-            pose_x <= 96; pose_y <= 96; pose_cos <= 256; pose_sin <= 0;
+            command_valid <= 0; packet_error <= 0; last_error <= 0;
             status_snapshot <= 0; status_crc <= 16'hffff;
             status_crc_index <= 0; status_crc_busy <= 0;
         end else begin
-            pose_valid <= 0; command_valid <= 0; packet_error <= 0;
+            command_valid <= 0; packet_error <= 0;
             if (command_complete) last_error <= 0;
             if (command_reject) last_error <= command_error;
             if (status_crc_busy) begin
@@ -122,7 +106,7 @@ module spi_game_receiver (
             end
             if (transaction_start) begin
                 byte_count <= 0; packet_type <= 0; overflow <= 0;
-                pose_packet <= 0; pose_xor <= 0; rx_crc <= 16'hffff; received_crc <= 0;
+                rx_crc <= 16'hffff; received_crc <= 0;
                 command_code <= 0; command_seq <= 0; command_length <= 0;
                 data_count <= 0; checkpoint_count <= 0;
                 status_snapshot <= {8'h5a, 8'h01, map_state, last_map_cmd, last_map_seq,
@@ -132,43 +116,34 @@ module spi_game_receiver (
             end else if (transaction_end) begin
                 if (frame_error != 0) begin
                     packet_error <= 1; last_error <= frame_error;
-                end else if (packet_type == 8'ha5 && byte_count == 10) begin
-                    pose_x <= x_word[10:0]; pose_y <= y_word[10:0];
-                    pose_cos <= c_word[9:0]; pose_sin <= s_word[9:0];
-                    pose_valid <= 1;
-                end else if (packet_type == 8'ha6) begin
+                end
+                if (packet_type == 8'ha6 && frame_error == 0) begin
                     command_valid <= 1;
                     last_error <= 0;
                 end
             end else if (byte_valid) begin
-                if (byte_count < 140) byte_count <= byte_count + 1'b1;
+                if (byte_count < 139) byte_count <= byte_count + 1'b1;
                 else overflow <= 1;
                 if (byte_count == 0) begin
                     packet_type <= rx_byte;
                     rx_crc <= next_rx_crc;
                 end
-                if (byte_count < 10) begin
-                    pose_packet <= {pose_packet[71:0], rx_byte};
-                    pose_xor <= pose_xor ^ rx_byte;
-                end
                 if (packet_type == 8'ha6) begin
                     case (byte_count)
-                        // Byte 1 remains in the header and CRC, but its value
-                        // is not checked. All commands use the fixed v1 layout.
-                        2: command_code <= rx_byte;
-                        3: command_seq[15:8] <= rx_byte;
-                        4: command_seq[7:0] <= rx_byte;
-                        5: command_length[15:8] <= rx_byte;
-                        6: command_length[7:0] <= rx_byte;
+                        1: command_code <= rx_byte;
+                        2: command_seq[15:8] <= rx_byte;
+                        3: command_seq[7:0] <= rx_byte;
+                        4: command_length[15:8] <= rx_byte;
+                        5: command_length[7:0] <= rx_byte;
                         default: ;
                     endcase
-                    if (byte_count == 9) data_count <= rx_byte;
-                    if (byte_count == 12) checkpoint_count <= rx_byte;
-                    if (byte_count <= 6 || {8'b0, byte_count} < command_length + 16'd7)
+                    if (byte_count == 8) data_count <= rx_byte;
+                    if (byte_count == 11) checkpoint_count <= rx_byte;
+                    if (byte_count <= 5 || {8'b0, byte_count} < command_length + 16'd6)
                         rx_crc <= next_rx_crc;
-                    else if ({8'b0, byte_count} == command_length + 16'd7)
+                    else if ({8'b0, byte_count} == command_length + 16'd6)
                         received_crc[15:8] <= rx_byte;
-                    else if ({8'b0, byte_count} == command_length + 16'd8)
+                    else if ({8'b0, byte_count} == command_length + 16'd7)
                         received_crc[7:0] <= rx_byte;
                 end
             end
