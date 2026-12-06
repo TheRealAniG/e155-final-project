@@ -248,6 +248,7 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
     uint32_t checkpoints[MAP_MAX_CHECKPOINTS], bestCheckpoints[MAP_MAX_CHECKPOINTS];
     bool waitForRelease = false;
     MenuButton back = {.pressed = true};
+    MenuButton retry = {.pressed = true}; // Release SW2 after confirming the map.
 #endif
 
     for (;;) {
@@ -259,6 +260,19 @@ static void driveCar(const RaceMap *map, float spawn_x, float spawn_y, float spa
 
 #if LAB_MODE == LAB_HUD_TEST
             if (pressedOnce(&back, digitalRead(BACK_PIN) == 0)) return;
+            if (pressedOnce(&retry, digitalRead(SELECT_PIN) == 0)) {
+                // Abandon the attempt before processing crossings or scoring this tick.
+                initVehiclePhysics(&car, spawn_x, spawn_y, spawn_heading);
+                hud.running = 0;
+                hud.elapsedMs = 0;
+                hud.completedLaps = 0;
+                hud.nextGate = 0;
+                hud.splitGate = UINT8_MAX;
+                hud.splitMs = UINT32_MAX;
+                hud.ahead = 0;
+                waitForRelease = true;
+                continue;
+            }
             float oldX = car.x, oldY = car.y;
             if (waitForRelease && inputs.throttle <= 0.05f) waitForRelease = false;
             if (!waitForRelease) updateMapPhysics(&car, &inputs, PHYSICS_DT, map);
