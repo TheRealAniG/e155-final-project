@@ -13,12 +13,12 @@ const RaceMap raceMaps[RACE_MAP_COUNT] = {
     .id = 1,
     .spawn_x = 52, .spawn_y = 412,
     .spawn_cos_q8 = 0, .spawn_sin_q8 = -256,
-    .finish = {GATE_CONSTANT_Y, -1, 216, 8, 96},
+    .finish = {GATE_CONSTANT_Y, -1, 216, 8, 112},
     .checkpoint_count = 3,
     .checkpoints = {
-        {GATE_CONSTANT_X,  1, 320,  40, 128},
-        {GATE_CONSTANT_Y,  1, 272, 544, 632},
-        {GATE_CONSTANT_X, -1, 320, 200, 288}
+        {GATE_CONSTANT_X,  1, 320,  40, 144},
+        {GATE_CONSTANT_Y,  1, 272, 528, 632},
+        {GATE_CONSTANT_X, -1, 320, 200, 296}
     },
     .tiles = {
         G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,
@@ -87,13 +87,13 @@ const RaceMap raceMaps[RACE_MAP_COUNT] = {
     .id = 2,
     .spawn_x = 580, .spawn_y = 332,
     .spawn_cos_q8 = 0, .spawn_sin_q8 = -256,
-    .finish = {GATE_CONSTANT_Y, -1, 236, 552, 608},
+    .finish = {GATE_CONSTANT_Y, -1, 236, 536, 624},
     .checkpoint_count = 4,
     .checkpoints = {
-        {GATE_CONSTANT_Y,  1, 152,  32,  88},
-        {GATE_CONSTANT_X,  1, 304, 376, 432},
-        {GATE_CONSTANT_X,  1, 400, 160, 216},
-        {GATE_CONSTANT_X,  1, 496, 360, 416}
+        {GATE_CONSTANT_Y,  1, 152,  16, 104},
+        {GATE_CONSTANT_X,  1, 304, 360, 448},
+        {GATE_CONSTANT_X,  1, 400, 144, 232},
+        {GATE_CONSTANT_X,  1, 496, 344, 432}
     },
     .tiles = {
         G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,
@@ -163,12 +163,12 @@ const RaceMap raceMaps[RACE_MAP_COUNT] = {
     .id = 3,
     .spawn_x = 116, .spawn_y = 340,
     .spawn_cos_q8 = 0, .spawn_sin_q8 = -256,
-    .finish = {GATE_CONSTANT_Y, -1, 240, 72, 160},
+    .finish = {GATE_CONSTANT_Y, -1, 240, 56, 176},
     .checkpoint_count = 3,
     .checkpoints = {
-        {GATE_CONSTANT_X,  1, 176,  72, 160},
-        {GATE_CONSTANT_Y,  1, 136, 488, 576},
-        {GATE_CONSTANT_X, -1, 320, 336, 424}
+        {GATE_CONSTANT_X,  1, 176,  56, 176},
+        {GATE_CONSTANT_Y,  1, 136, 472, 592},
+        {GATE_CONSTANT_X, -1, 320, 320, 440}
     },
     .tiles = {
         G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,G,
