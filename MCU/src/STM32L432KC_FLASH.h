@@ -1,5 +1,5 @@
 // STM32L432KC_FLASH.h
-// Header for FLASH functions
+// Set flash latency and prefetch before switching to the 80 MHz system clock.
 
 #ifndef STM32L4_FLASH_H
 #define STM32L4_FLASH_H

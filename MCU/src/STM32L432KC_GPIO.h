@@ -1,10 +1,10 @@
 // STM32L432KC_GPIO.h
-// Header for GPIO functions
+// Configure pin modes and pulls, and read or write digital pins.
 
 #ifndef STM32L4_GPIO_H
 #define STM32L4_GPIO_H
 
-#include <stdint.h> // Include stdint header
+#include <stdint.h>
 #include <stm32l432xx.h>
 #include "STM32L432KC_RCC.h"
 

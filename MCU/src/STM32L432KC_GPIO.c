@@ -1,5 +1,5 @@
 // STM32L432KC_GPIO.c
-// Source code for GPIO functions
+// Configure pin modes and pulls, and read or write digital pins.
 
 #include "STM32L432KC_GPIO.h"
 

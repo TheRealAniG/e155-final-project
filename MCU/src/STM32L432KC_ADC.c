@@ -1,10 +1,10 @@
 // STM32L432KC_ADC.c
-// Source code for ADC functions
+// Configure ADC1 to scan joystick X, joystick Y, and throttle on TIM6 triggers.
 
 #include "STM32L432KC_ADC.h"
 
 void initADC(void) {
-  // Enable Port
+  // Enable both GPIO ports before setting the analog pin modes.
   gpioEnable(GPIO_PORT_A);
   gpioEnable(GPIO_PORT_B);
 

@@ -21,4 +21,4 @@ void spiWriteBuffer(const uint8_t * data, size_t length);
 // Send a command byte and receive length bytes under one CS assertion.
 void spiReadBuffer(uint8_t command, uint8_t * data, size_t length);
 
-#endif // STM32L4_SPI_H
+#endif

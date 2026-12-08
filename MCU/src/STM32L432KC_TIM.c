@@ -1,5 +1,5 @@
 // STM32L432KC_TIM.c
-// TIM functions
+// Generate the ADC scan trigger with TIM6 and microsecond delays with TIM7.
 
 #include "STM32L432KC_TIM.h"
 

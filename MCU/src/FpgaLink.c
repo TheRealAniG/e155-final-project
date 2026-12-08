@@ -114,7 +114,7 @@ void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay * state) {
   payload[26] = state->splitGate;
   writeU32BE(payload + 27, state->splitMs);
   writeU16BE(payload + 31, state->eventSeq);
-  // Former leaderboard count and first slot. Heading follows the coordinates; bytes 42..45 stay reserved.
+  // Bytes 33 through 41 carry ghost visibility and pose. Bytes 42 through 45 are reserved.
   payload[33] = state->ghostVisible;
   writeU16BE(payload + 34, state->ghostX);
   writeU16BE(payload + 36, state->ghostY);

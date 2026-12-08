@@ -13,6 +13,7 @@
 void ghostStart(const CarState * car);
 void ghostSample(unsigned elapsedMs, const CarState * car);
 void ghostSaveBest(unsigned elapsedMs, const CarState * car);
+// On success, fill x, y, and heading for the requested time in the best lap.
 bool ghostReplay(unsigned elapsedMs, CarState * pose);
 
 #endif

@@ -144,7 +144,7 @@ static int uploadMap(const RaceMap * map) {
   return 1;
 }
 
-#endif // LAB_MODE == LAB_MAP_UPLOAD
+#endif // Map upload and HUD modes
 
 #if LAB_MODE == LAB_HUD_TEST
 // A reference belongs to this map session and is replaced only by a faster lap.

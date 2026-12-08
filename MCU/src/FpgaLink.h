@@ -16,8 +16,8 @@
 #define FPGA_MAP_CHUNK_MAX  128
 #define FPGA_MAP_PACKET_MAX 139
 
-// Racing fields used by the HUD board test. Split time is an absolute delta against
-// the map record. Use UINT8_MAX / UINT32_MAX until the first crossing.
+// The HUD uses splitMs for the time difference at a gate and ahead for its direction.
+// UINT32_MAX marks an unavailable time, and UINT8_MAX marks an unavailable split gate.
 typedef struct {
   uint8_t mapId, nextGate, splitGate;
   int16_t x, y, cosQ8, sinQ8;
@@ -53,4 +53,4 @@ size_t fpgaBuildMapDataPacket(uint8_t * packet, size_t capacity, uint16_t sequen
 
 size_t fpgaBuildMapCommitPacket(uint8_t * packet, size_t capacity, uint16_t sequence);
 
-#endif // FPGA_LINK_H
+#endif

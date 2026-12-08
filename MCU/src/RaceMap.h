@@ -57,4 +57,4 @@ enum { MAP_HAIRPIN, MAP_STEPPED, MAP_CHICANE, RACE_MAP_COUNT };
 
 extern const RaceMap raceMaps[RACE_MAP_COUNT];
 
-#endif // RACE_MAP_H
+#endif

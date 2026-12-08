@@ -1,5 +1,5 @@
 // STM32L432KC_DMA.c
-// Source code for DMA functions
+// Stream ADC1 scans into a circular three-channel buffer.
 
 #include "STM32L432KC_DMA.h"
 
@@ -12,33 +12,21 @@ void initDMA(void) {
   // Disable DMA1 Channel 1 before configuration
   DMA1_Channel1->CCR &= ~DMA_CCR_EN;
 
-  // Set peripheral address to ADC1 data register
+  // Read every conversion from ADC1->DR and advance one buffer slot per result.
   DMA1_Channel1->CPAR = (uint32_t)&ADC1->DR;
-
-  // Set memory address to ADC values buffer
   DMA1_Channel1->CMAR = (uint32_t)adcValues;
-
-  // Set number of data transfers to 3 ADC readings
   DMA1_Channel1->CNDTR = ADC_NUM_CHANNELS;
-
-  // Configure peripheral-to-memory transfers
   DMA1_Channel1->CCR &= ~DMA_CCR_DIR;
-
-  // Disable peripheral address incrementing
   DMA1_Channel1->CCR &= ~DMA_CCR_PINC;
-
-  // Enable memory address incrementing
   DMA1_Channel1->CCR |= DMA_CCR_MINC;
 
-  // Set peripheral data size to 16 bits
+  // Each ADC result occupies one halfword in memory.
   DMA1_Channel1->CCR &= ~DMA_CCR_PSIZE;
   DMA1_Channel1->CCR |= (0b01 << DMA_CCR_PSIZE_Pos);
-
-  // Set memory data size to 16 bits
   DMA1_Channel1->CCR &= ~DMA_CCR_MSIZE;
   DMA1_Channel1->CCR |= (0b01 << DMA_CCR_MSIZE_Pos);
 
-  // Enable circular mode
+  // After the throttle reading, wrap to the joystick X slot for the next scan.
   DMA1_Channel1->CCR |= DMA_CCR_CIRC;
 
   // Set DMA Channel 1 priority to high

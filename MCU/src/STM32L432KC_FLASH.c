@@ -1,5 +1,5 @@
 // STM32L432KC_FLASH.c
-// Source code for FLASH functions
+// Set flash latency and prefetch before switching to the 80 MHz system clock.
 
 #include "STM32L432KC_FLASH.h"
 

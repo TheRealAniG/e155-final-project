@@ -81,7 +81,7 @@ static bool blocked(const RaceMap * map, float x, float y) {
 
 void updateMapPhysics(CarState * car, const ControlInputs * inputs, float dt, const RaceMap * map) {
   float x = car->x, y = car->y;
-  // The drive loop starts at map spawn and advances one millisecond per step.
+  // Check the footprint before using the center to index the tile array.
   if (blocked(map, x, y)) {
     car->speed = 0;
     return;

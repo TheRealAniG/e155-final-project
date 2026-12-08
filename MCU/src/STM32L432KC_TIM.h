@@ -1,10 +1,10 @@
 // STM32L432KC_TIM.h
-// Header for TIM functions
+// Generate the ADC scan trigger with TIM6 and microsecond delays with TIM7.
 
 #ifndef STM32L4_TIM_H
 #define STM32L4_TIM_H
 
-#include <stdint.h>      // Include stdint header
+#include <stdint.h>
 #include <stm32l432xx.h> // CMSIS device library include
 #include "STM32L432KC_GPIO.h"
 #include "STM32L432KC_RCC.h"
@@ -24,4 +24,4 @@ void startTIM6ADC(void);
 
 int tim6UpdateReady(void);
 
-#endif // STM32L4_TIM_H
+#endif

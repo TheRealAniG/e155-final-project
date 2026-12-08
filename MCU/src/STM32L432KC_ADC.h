@@ -1,5 +1,5 @@
 // STM32L432KC_ADC.h
-// Header for ADC functions
+// Configure ADC1 to scan joystick X, joystick Y, and throttle on TIM6 triggers.
 
 #ifndef STM32L4_ADC_H
 #define STM32L4_ADC_H

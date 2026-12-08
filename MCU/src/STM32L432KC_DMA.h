@@ -1,5 +1,5 @@
 // STM32L432KC_DMA.h
-// Header for DMA functions
+// Stream ADC1 scans into a circular three-channel buffer.
 
 #ifndef STM32L4_DMA_H
 #define STM32L4_DMA_H
@@ -22,14 +22,14 @@
 // Global variables
 ///////////////////////////////////////////////////////////////////////////////
 
-// Buffer for ADC conversion results
+// DMA refreshes these slots in scan order: joystick X, joystick Y, throttle.
 extern volatile uint16_t adcValues[ADC_NUM_CHANNELS];
 
 ///////////////////////////////////////////////////////////////////////////////
 // Function prototypes
 ///////////////////////////////////////////////////////////////////////////////
 
-// Initialize DMA1 for ADC1 transfers
+// Call before arming ADC1 so the first scan has a destination.
 void initDMA(void);
 
 #endif

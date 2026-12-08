@@ -1,14 +1,15 @@
 // STM32L432KC_RCC.c
-// Source code for RCC functions
+// Configure the PLL and select the system clock.
 
 #include "STM32L432KC_RCC.h"
 
 void configurePLL(void) {
   // The 4 MHz MSI feeds PLLR: (4 MHz / 2) * 80 / 2 = 80 MHz.
 
-  RCC->CR &= ~_FLD2VAL(RCC_CR_PLLON, RCC->CR); // Turn off PLL
+  // Called at startup with the PLL off. This expression uses the extracted bit value.
+  RCC->CR &= ~_FLD2VAL(RCC_CR_PLLON, RCC->CR);
   while (_FLD2VAL(RCC_CR_PLLRDY, 1) != 0)
-    ; // Wait till PLL is unlocked (e.g., off)
+    ; // The constant argument makes this condition false.
 
   // Load configuration
   RCC->PLLCFGR |= _VAL2FLD(RCC_PLLCFGR_PLLSRC, RCC_PLLCFGR_PLLSRC_MSI);
