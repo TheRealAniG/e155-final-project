@@ -33,12 +33,12 @@ Run `git fetch origin`, `git switch mcu-map-physics-splits`, then `git pull --ff
 
 | E155 v4 button | Net | Current role or candidate |
 |---|---|---|
-| SW0 | FPGA P34 | Currently the design's active-low `reset_n`. Reclaiming it requires changing the RTL and constraints and verifying PLL/reset startup and map reload. |
+| SW0 | FPGA P34 | Unused. FPGA reset uses the dedicated SW5 button. |
 | SW1 | FPGA P43 | Candidate FPGA-side action. To use it for MCU-owned navigation, return the event over SPI. |
-| SW2 | MCU PA4 | Candidate confirm/start, readable directly by firmware. |
-| SW3 | MCU PA7 | Candidate back/menu, readable directly by firmware. |
+| SW2 | MCU PA4 | Confirm map selection or retry the current lap. |
+| SW3 | MCU PA7 | Return to map selection. |
 
-SW0–SW3 are active-low and need internal pull-ups. SW4 is the dedicated MCU reset. SW5 drives the separate FPGA hardware reset net and triggers reconfiguration. **The first selector can use SW2, SW3 and the joystick while keeping SW0 available for the existing reset.** Current gameplay uses PB0/PB1 for the joystick, PA5 for throttle and PA10 for brake. [E155 v4 schematic, pushbuttons at lower left](https://hmc-e155.github.io/assets/doc/E155%20Development%20Board%20Schematic.pdf) · [Board reset behavior](https://hmc-e155.github.io/tutorials/tutorial-posts/dev-board-assembly/) · [Current FPGA pin assignments](FPGA/radiant/prototype.pdc)
+SW0–SW3 are active-low and need internal pull-ups. SW4 is the dedicated MCU reset. SW5 drives the separate FPGA hardware reset net and triggers reconfiguration. SW2 retries the current lap. Current gameplay uses PB0/PB1 for the joystick, PA5 for throttle and PA10 for brake. [E155 v4 schematic, pushbuttons at lower left](https://hmc-e155.github.io/assets/doc/E155%20Development%20Board%20Schematic.pdf) · [Board reset behavior](https://hmc-e155.github.io/tutorials/tutorial-posts/dev-board-assembly/) · [Current FPGA pin assignments](FPGA/radiant/prototype.pdc)
 
 ## Physical controller for the demo
 

@@ -4,7 +4,6 @@ module tb_fpga_top;
     timeprecision 1ps;
 
     wire clk_pix = dut.clk_pix;
-    logic reset_n = 1'b0;
     logic clk_12m = 0;
     logic spi_sck = 0, spi_mosi = 0, spi_cs_n = 1;
     wire spi_miso, pll_lock_debug;
@@ -24,7 +23,6 @@ module tb_fpga_top;
         .MAP_FILE("../../assets/maps/rectangle.mem"),
         .UPLOAD_PALETTE("../../assets/maps/palette_v1.mem")
     ) dut (
-        .reset_n(reset_n),
         .clk_12m(clk_12m),
         .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_cs_n(spi_cs_n),
         .spi_miso(spi_miso), .pll_lock_debug(pll_lock_debug),
@@ -180,7 +178,6 @@ module tb_fpga_top;
 
     initial begin
         repeat (2) @(negedge clk_12m);
-        reset_n = 1'b1;
         wait (dut.pll_locked);
         // First edge fills the reset synchronizer; second releases reset.
         @(negedge clk_pix);
@@ -249,10 +246,10 @@ module tb_fpga_top;
         repeat (2) @(posedge clk_pix);
         if (dut.car_center_x === frame_x && dut.car_center_y === frame_y)
             $fatal(1, "Demo car stopped moving with the selector open");
-        // Assert reset away from a clock edge and require immediate black.
+        // Loss of PLL lock still asserts the pixel-domain reset.
         @(negedge clk_pix);
         #3ns;
-        reset_n = 1'b0;
+        force dut.pll_locked = 1'b0;
         #1ns;
         if ({vga_red, vga_green, vga_blue, vga_hsync, vga_vsync} !== 14'b11)
             $fatal(1, "Reset must drive black RGB and inactive syncs");

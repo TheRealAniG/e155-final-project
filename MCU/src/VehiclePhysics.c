@@ -5,10 +5,10 @@
 #include <math.h>
 
 // Vehicle physics constants
-#define MAX_SPEED       150.0f  // Maximum speed (pixels/s)
+#define MAX_SPEED       187.5f  // Maximum speed (pixels/s)
 #define ACCELERATION    100.0f  // Acceleration (pixels/s^2)
 #define BRAKE_DECEL     250.0f  // Braking deceleration (pixels/s^2)
-#define DRAG_DECEL      40.0f   // Coasting deceleration (pixels/s^2)
+#define DRAG_DECEL      59.8f   // Coasting deceleration (pixels/s^2)
 #define TURN_RATE       2.5f    // Maximum turning rate (rad/s)
 
 #define PI              3.14159265f
