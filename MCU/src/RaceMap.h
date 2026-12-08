@@ -1,7 +1,4 @@
 // RaceMap.h
-// Anirudh Gupta
-// anirgupta@hmc.edu
-// 11/30/26
 // Map dimensions, terrain types, and race gate definitions.
 
 #ifndef RACE_MAP_H

@@ -1,7 +1,4 @@
 // FpgaLink.h
-// Anirudh Gupta
-// anirgupta@hmc.edu
-// 12/02/26
 // Interface for MCU-to-FPGA car pose and map packets.
 
 #ifndef FPGA_LINK_H

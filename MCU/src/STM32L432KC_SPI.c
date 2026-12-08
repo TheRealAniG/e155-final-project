@@ -1,7 +1,4 @@
 // STM32L432KC_SPI.c
-// Anirudh Gupta
-// anirgupta@hmc.edu
-// 12/02/26
 // SPI1 initialization, chip select timing, and raw byte transfers.
 
 #include "STM32L432KC_SPI.h"

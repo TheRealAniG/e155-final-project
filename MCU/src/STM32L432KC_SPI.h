@@ -1,7 +1,4 @@
 // STM32L432KC_SPI.h
-// Anirudh Gupta
-// anirgupta@hmc.edu
-// 12/02/26
 // SPI1 configuration and raw byte transfer interface.
 
 #ifndef STM32L4_SPI_H

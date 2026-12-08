@@ -1,7 +1,4 @@
 // FpgaLink.c
-// Anirudh Gupta
-// anirgupta@hmc.edu
-// 12/02/26
 // Encode MCU-to-FPGA car pose and map packets.
 
 #include "FpgaLink.h"
