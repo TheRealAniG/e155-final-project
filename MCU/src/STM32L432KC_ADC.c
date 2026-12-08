@@ -1,11 +1,9 @@
 // STM32L432KC_ADC.c
 // Source code for ADC functions
 
-
 #include "STM32L432KC_ADC.h"
 
-
-void initADC(void){
+void initADC(void) {
     // Enable Port
     gpioEnable(GPIO_PORT_A);
     gpioEnable(GPIO_PORT_B);
@@ -42,7 +40,8 @@ void initADC(void){
     ADC1->CR |= ADC_CR_ADCAL;
 
     // Wait for calibration to complete
-    while (ADC1->CR & ADC_CR_ADCAL);
+    while (ADC1->CR & ADC_CR_ADCAL)
+        ;
 
     // Wait at least 4 ADC clock cycles after calibration
     delay_micros(TIM7, 2);
@@ -54,7 +53,8 @@ void initADC(void){
     ADC1->CR |= ADC_CR_ADEN;
 
     // Wait for ADC to be ready
-    while (!(ADC1->ISR & ADC_ISR_ADRDY));
+    while (!(ADC1->ISR & ADC_ISR_ADRDY))
+        ;
 
     // Configure ADC for 12-bit resolution
     ADC1->CFGR &= ~ADC_CFGR_RES;
@@ -82,11 +82,10 @@ void initADC(void){
     // Second conversion: Joystick Y (channel 16)
     ADC1->SQR1 &= ~ADC_SQR1_SQ2;
     ADC1->SQR1 |= (JOYSTICK_Y_CHANNEL << ADC_SQR1_SQ2_Pos);
-    
+
     // Third conversion: Throttle (channel 11)
     ADC1->SQR1 &= ~ADC_SQR1_SQ3;
     ADC1->SQR1 |= (THROTTLE_CHANNEL << ADC_SQR1_SQ3_Pos);
-    
 
     // Disable continuous conversion mode
     ADC1->CFGR &= ~ADC_CFGR_CONT;

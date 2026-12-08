@@ -15,8 +15,12 @@
 
 // Limit a value to a specified range
 static float limitRange(float value, float min, float max) {
-    if (value < min) return min;
-    if (value > max) return max;
+    if (value < min) {
+        return min;
+    }
+    if (value > max) {
+        return max;
+    }
     return value;
 }
 
@@ -34,14 +38,13 @@ static float normalizeJoystick(uint16_t rawValue, float min, float max) {
     return normalized;
 }
 
-// Normalize throttle readings from 0.0 to 1.0
+// Clamp readings outside the measured trigger travel.
 static float normalizeThrottle(uint16_t rawValue) {
     float normalized = ((float)rawValue - THROTTLE_MIN) / (THROTTLE_MAX - THROTTLE_MIN);
 
     return limitRange(normalized, 0.0f, 1.0f);
 }
 
-// Process sensor inputs
 ControlInputs processInputs(uint16_t rawX, uint16_t rawY, uint16_t rawThrottle, bool brakePressed) {
 
     ControlInputs inputs;

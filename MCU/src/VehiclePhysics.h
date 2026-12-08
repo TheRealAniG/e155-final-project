@@ -9,10 +9,10 @@
 
 // Current vehicle state
 typedef struct {
-    float x;          // Horizontal position (pixels)
-    float y;          // Vertical position (pixels)
-    float speed;      // Forward speed (pixels/second)
-    float heading;    // Vehicle orientation (radians)
+    float x;       // Horizontal position (pixels)
+    float y;       // Vertical position (pixels)
+    float speed;   // Forward speed (pixels/second)
+    float heading; // Vehicle orientation (radians)
 } CarState;
 
 // Initialize vehicle position and orientation

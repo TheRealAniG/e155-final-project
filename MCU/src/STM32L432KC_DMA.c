@@ -5,7 +5,7 @@
 
 volatile uint16_t adcValues[ADC_NUM_CHANNELS];
 
-void initDMA(void){
+void initDMA(void) {
     // Enable DMA1 peripheral clock
     RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN;
 

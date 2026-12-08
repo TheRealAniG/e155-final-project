@@ -10,22 +10,14 @@
 #include "STM32L432KC_TIM.h"
 #include "STM32L432KC_RCC.h"
 
-///////////////////////////////////////////////////////////////////////////////
-// Definitions
-///////////////////////////////////////////////////////////////////////////////
-
 // Analog input pins
-#define JOYSTICK_X_PIN      PB0
-#define JOYSTICK_Y_PIN      PB1
-#define THROTTLE_PIN        PA5
+#define JOYSTICK_X_PIN PB0
+#define JOYSTICK_Y_PIN PB1
+#define THROTTLE_PIN PA5
 
 #define JOYSTICK_X_CHANNEL 15
 #define JOYSTICK_Y_CHANNEL 16
-#define THROTTLE_CHANNEL   10
-
-///////////////////////////////////////////////////////////////////////////////
-// Function prototypes
-///////////////////////////////////////////////////////////////////////////////
+#define THROTTLE_CHANNEL 10
 
 // Initialize ADC1 for 12-bit analog-to-digital conversion
 void initADC(void);

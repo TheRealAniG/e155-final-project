@@ -9,10 +9,10 @@
 
 // Normalized controller inputs
 typedef struct {
-    float steering;       // -1.0 (left) to 1.0 (right)
-    float joystickY;      // -1.0 to 1.0
-    float throttle;       // 0.0 to 1.0
-    bool brakePressed;    // True when brake button is pressed
+    float steering;    // -1.0 (left) to 1.0 (right)
+    float joystickY;   // -1.0 to 1.0
+    float throttle;    // 0.0 to 1.0
+    bool brakePressed; // True when brake button is pressed
 } ControlInputs;
 
 // Convert raw ADC and GPIO readings into normalized inputs

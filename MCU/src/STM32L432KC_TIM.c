@@ -1,32 +1,36 @@
-// STM32F401RE_TIM.c
+// STM32L432KC_TIM.c
 // TIM functions
 
 #include "STM32L432KC_TIM.h"
 
-void initTIM(TIM_TypeDef * TIMx){
-  // Set prescaler to give 1 us time base
-  uint32_t psc_div = (uint32_t) ((SystemCoreClock/1e6));
+void initTIM(TIM_TypeDef *TIMx) {
+    // Set prescaler to give 1 us time base
+    uint32_t psc_div = (uint32_t)((SystemCoreClock / 1e6));
 
-  // Set prescaler division factor
-  TIMx->PSC = (psc_div - 1);
-  // Generate an update event to update prescaler value
-  TIMx->EGR |= 1;
-  // Enable counter
-  TIMx->CR1 |= 1; // Set CEN = 1
+    // Set prescaler division factor
+    TIMx->PSC = (psc_div - 1);
+    // Generate an update event to update prescaler value
+    TIMx->EGR |= TIM_EGR_UG;
+    // Enable counter
+    TIMx->CR1 |= TIM_CR1_CEN; // Set CEN = 1
 }
 
-void delay_micros(TIM_TypeDef * TIMx, uint32_t us){
-  if (us == 0) return;
+void delay_micros(TIM_TypeDef *TIMx, uint32_t us) {
+    if (us == 0) {
+        return;
+    }
 
-  TIMx->ARR = us - 1;// Set timer max count
-  TIMx->EGR |= 1;     // Force update
-  TIMx->SR &= ~(0x1); // Clear UIF
-  TIMx->CNT = 0;      // Reset count
+    TIMx->ARR = us - 1; // Set timer max count
+    TIMx->EGR |= TIM_EGR_UG;     // Force update
+    TIMx->SR &= ~TIM_SR_UIF; // Clear UIF
+    TIMx->CNT = 0;      // Reset count
 
-  while(!(TIMx->SR & 1)); // Wait for UIF to go high
+    while (!(TIMx->SR & TIM_SR_UIF)) {
+        // The update flag marks the end of the requested delay.
+    }
 }
 
-void initTIM6ADC(void){
+void initTIM6ADC(void) {
     // Enable TIM6 peripheral clock
     RCC->APB1ENR1 |= RCC_APB1ENR1_TIM6EN;
 
@@ -50,11 +54,10 @@ void initTIM6ADC(void){
     TIM6->SR &= ~TIM_SR_UIF;
 }
 
-void startTIM6ADC(void){
+void startTIM6ADC(void) {
     // Start TIM6 to generate ADC triggers
     TIM6->CR1 |= TIM_CR1_CEN;
 }
-
 
 int tim6UpdateReady(void) {
 

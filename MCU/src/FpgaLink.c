@@ -10,35 +10,32 @@
 
 #include "STM32L432KC_SPI.h"
 
-#define FPGA_A5_MARKER        0xA5
-#define A5_PACKET_SIZE        10u
+#define FPGA_A5_MARKER 0xA5
+#define A5_PACKET_SIZE 10u
 
-#define FPGA_A6_MARKER        0xA6
-#define FPGA_CMD_MAP_BEGIN    0x10
-#define FPGA_CMD_MAP_DATA     0x11
-#define FPGA_CMD_MAP_COMMIT   0x12
+#define FPGA_A6_MARKER 0xA6
+#define FPGA_CMD_MAP_BEGIN 0x10
+#define FPGA_CMD_MAP_DATA 0x11
+#define FPGA_CMD_MAP_COMMIT 0x12
 
-#define A6_HEADER_SIZE         6u
-#define A6_CRC_SIZE            2u
-#define MAP_DATA_PREFIX_SIZE   3u
-#define MAP_BEGIN_FIXED_SIZE  26u
-#define MAP_GATE_SIZE          8u
-#define MAP_WIRE_REVISION      1u
+#define A6_HEADER_SIZE 6u
+#define A6_CRC_SIZE 2u
+#define MAP_DATA_PREFIX_SIZE 3u
+#define MAP_BEGIN_FIXED_SIZE 26u
+#define MAP_GATE_SIZE 8u
+#define MAP_WIRE_REVISION 1u
 
-static void writeU16BE(uint8_t *dest, uint16_t value)
-{
+static void writeU16BE(uint8_t *dest, uint16_t value) {
     dest[0] = (uint8_t)(value >> 8);
     dest[1] = (uint8_t)value;
 }
 
-static void writeU32BE(uint8_t *dest, uint32_t value)
-{
+static void writeU32BE(uint8_t *dest, uint32_t value) {
     writeU16BE(dest, (uint16_t)(value >> 16));
     writeU16BE(dest + 2, (uint16_t)value);
 }
 
-static uint16_t crc16CcittFalse(const uint8_t *data, size_t length)
-{
+static uint16_t crc16CcittFalse(const uint8_t *data, size_t length) {
     uint16_t crc = 0xFFFF;
 
     for (size_t i = 0; i < length; i++) {
@@ -56,17 +53,15 @@ static uint16_t crc16CcittFalse(const uint8_t *data, size_t length)
     return crc;
 }
 
-static void writeA6Header(uint8_t *packet, uint8_t command,
-                          uint16_t sequence, uint16_t payload_length)
-{
+static void writeA6Header(uint8_t *packet, uint8_t command, uint16_t sequence,
+                          uint16_t payload_length) {
     packet[0] = FPGA_A6_MARKER;
     packet[1] = command;
     writeU16BE(&packet[2], sequence);
     writeU16BE(&packet[4], payload_length);
 }
 
-static void writeRaceGate(uint8_t *dest, const RaceGate *gate)
-{
+static void writeRaceGate(uint8_t *dest, const RaceGate *gate) {
     dest[0] = gate->axis;
     dest[1] = (uint8_t)gate->direction;
     writeU16BE(&dest[2], gate->position);
@@ -74,9 +69,7 @@ static void writeRaceGate(uint8_t *dest, const RaceGate *gate)
     writeU16BE(&dest[6], gate->span_end);
 }
 
-void fpgaSendCarState(int16_t x, int16_t y,
-                      int16_t cosQ8, int16_t sinQ8)
-{
+void fpgaSendCarState(int16_t x, int16_t y, int16_t cosQ8, int16_t sinQ8) {
     uint8_t packet[A5_PACKET_SIZE];
 
     packet[0] = FPGA_A5_MARKER;
@@ -94,8 +87,7 @@ void fpgaSendCarState(int16_t x, int16_t y,
     spiWriteBuffer(packet, sizeof(packet));
 }
 
-void fpgaSendMapSelection(uint8_t slot)
-{
+void fpgaSendMapSelection(uint8_t slot) {
     enum { CRC_OFFSET = A6_HEADER_SIZE + 1 };
     uint8_t packet[CRC_OFFSET + A6_CRC_SIZE];
     writeA6Header(packet, 0x21, 0, 1);
@@ -104,8 +96,7 @@ void fpgaSendMapSelection(uint8_t slot)
     spiWriteBuffer(packet, sizeof(packet));
 }
 
-void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
-{
+void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state) {
     enum { DISPLAY_SIZE = 48, CRC_OFFSET = A6_HEADER_SIZE + DISPLAY_SIZE };
     uint8_t packet[CRC_OFFSET + A6_CRC_SIZE] = {0};
     uint8_t *payload = packet + A6_HEADER_SIZE;
@@ -137,16 +128,13 @@ void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay *state)
     spiWriteBuffer(packet, sizeof(packet));
 }
 
-size_t fpgaBuildMapBeginPacket(uint8_t *packet, size_t capacity,
-                               uint16_t sequence, const RaceMap *map)
-{
-    if (packet == NULL || map == NULL ||
-        map->checkpoint_count > MAP_MAX_CHECKPOINTS) {
+size_t fpgaBuildMapBeginPacket(uint8_t *packet, size_t capacity, uint16_t sequence,
+                               const RaceMap *map) {
+    if (packet == NULL || map == NULL || map->checkpoint_count > MAP_MAX_CHECKPOINTS) {
         return 0;
     }
 
-    uint16_t payload_length = MAP_BEGIN_FIXED_SIZE +
-                              MAP_GATE_SIZE * map->checkpoint_count;
+    uint16_t payload_length = MAP_BEGIN_FIXED_SIZE + MAP_GATE_SIZE * map->checkpoint_count;
     size_t crc_offset = A6_HEADER_SIZE + payload_length;
     size_t packet_length = crc_offset + A6_CRC_SIZE;
 
@@ -164,8 +152,8 @@ size_t fpgaBuildMapBeginPacket(uint8_t *packet, size_t capacity,
     payload[4] = MAP_TILE_SIZE_PX;
     payload[5] = map->checkpoint_count;
 
-    writeU16BE(&payload[6],  (uint16_t)map->spawn_x);
-    writeU16BE(&payload[8],  (uint16_t)map->spawn_y);
+    writeU16BE(&payload[6], (uint16_t)map->spawn_x);
+    writeU16BE(&payload[8], (uint16_t)map->spawn_y);
     writeU16BE(&payload[10], (uint16_t)map->spawn_cos_q8);
     writeU16BE(&payload[12], (uint16_t)map->spawn_sin_q8);
     writeU16BE(&payload[14], MAP_TILE_COUNT);
@@ -183,18 +171,14 @@ size_t fpgaBuildMapBeginPacket(uint8_t *packet, size_t capacity,
     return packet_length;
 }
 
-size_t fpgaBuildMapDataPacket(uint8_t *packet, size_t capacity,
-                              uint16_t sequence, uint16_t offset,
-                              const uint8_t *tiles, uint8_t count)
-{
+size_t fpgaBuildMapDataPacket(uint8_t *packet, size_t capacity, uint16_t sequence, uint16_t offset,
+                              const uint8_t *tiles, uint8_t count) {
     uint16_t payload_length = MAP_DATA_PREFIX_SIZE + count;
     size_t crc_offset = A6_HEADER_SIZE + payload_length;
     size_t packet_length = crc_offset + A6_CRC_SIZE;
 
-    if (packet == NULL || tiles == NULL ||
-        count == 0 || count > FPGA_MAP_CHUNK_MAX ||
-        (uint32_t)offset + count > MAP_TILE_COUNT ||
-        capacity < packet_length) {
+    if (packet == NULL || tiles == NULL || count == 0 || count > FPGA_MAP_CHUNK_MAX ||
+        (uint32_t)offset + count > MAP_TILE_COUNT || capacity < packet_length) {
         return 0;
     }
 
@@ -210,9 +194,7 @@ size_t fpgaBuildMapDataPacket(uint8_t *packet, size_t capacity,
     return packet_length;
 }
 
-size_t fpgaBuildMapCommitPacket(uint8_t *packet, size_t capacity,
-                                uint16_t sequence)
-{
+size_t fpgaBuildMapCommitPacket(uint8_t *packet, size_t capacity, uint16_t sequence) {
     size_t packet_length = A6_HEADER_SIZE + A6_CRC_SIZE;
 
     if (packet == NULL || capacity < packet_length) {
@@ -220,8 +202,7 @@ size_t fpgaBuildMapCommitPacket(uint8_t *packet, size_t capacity,
     }
 
     writeA6Header(packet, FPGA_CMD_MAP_COMMIT, sequence, 0);
-    writeU16BE(&packet[A6_HEADER_SIZE],
-               crc16CcittFalse(packet, A6_HEADER_SIZE));
+    writeU16BE(&packet[A6_HEADER_SIZE], crc16CcittFalse(packet, A6_HEADER_SIZE));
 
     return packet_length;
 }

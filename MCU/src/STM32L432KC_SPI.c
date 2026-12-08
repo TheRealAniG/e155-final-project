@@ -9,17 +9,16 @@
 #include "STM32L432KC_GPIO.h"
 #include "STM32L432KC_TIM.h"
 
-#define SPI_SCK_PIN   PB3
-#define SPI_MOSI_PIN  PB5
-#define SPI_MISO_PIN  PA6
-#define SPI_CE_PIN    PA9
+#define SPI_SCK_PIN PB3
+#define SPI_MOSI_PIN PB5
+#define SPI_MISO_PIN PA6
+#define SPI_CE_PIN PA9
 
-#define SPI_AF          5u
+#define SPI_AF 5u
 #define SPI_CS_DELAY_US 3u
 
-void initSPI(int br, int cpol, int cpha)
-{
-    DBGMCU->CR &= ~DBGMCU_CR_TRACE_IOEN;  // Release PB3 from SWO
+void initSPI(int br, int cpol, int cpha) {
+    DBGMCU->CR &= ~DBGMCU_CR_TRACE_IOEN; // Release PB3 from SWO
 
     gpioEnable(GPIO_PORT_A);
     gpioEnable(GPIO_PORT_B);
@@ -69,8 +68,7 @@ void initSPI(int br, int cpol, int cpha)
     SPI1->CR1 |= SPI_CR1_SPE;
 }
 
-static uint8_t spiTransferByte(uint8_t data)
-{
+static uint8_t spiTransferByte(uint8_t data) {
     while (!(SPI1->SR & SPI_SR_TXE)) {
     }
 
@@ -82,14 +80,12 @@ static uint8_t spiTransferByte(uint8_t data)
     return *(volatile uint8_t *)&SPI1->DR;
 }
 
-static void spiBeginTransaction(void)
-{
+static void spiBeginTransaction(void) {
     digitalWrite(SPI_CE_PIN, PIO_LOW);
     delay_micros(TIM7, SPI_CS_DELAY_US);
 }
 
-static void spiEndTransaction(void)
-{
+static void spiEndTransaction(void) {
     // Let the final byte finish on the wire before releasing CS.
     while (SPI1->SR & SPI_SR_BSY) {
     }
@@ -98,8 +94,7 @@ static void spiEndTransaction(void)
     delay_micros(TIM7, SPI_CS_DELAY_US);
 }
 
-void spiWriteBuffer(const uint8_t *data, size_t length)
-{
+void spiWriteBuffer(const uint8_t *data, size_t length) {
     if (data == NULL || length == 0) {
         return;
     }
@@ -113,8 +108,7 @@ void spiWriteBuffer(const uint8_t *data, size_t length)
     spiEndTransaction();
 }
 
-void spiReadBuffer(uint8_t command, uint8_t *data, size_t length)
-{
+void spiReadBuffer(uint8_t command, uint8_t *data, size_t length) {
     if (data == NULL || length == 0) {
         return;
     }
