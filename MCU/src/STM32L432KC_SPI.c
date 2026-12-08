@@ -1,15 +1,13 @@
 // STM32L432KC_SPI.c
 // SPI1 initialization, chip select timing, and raw byte transfers.
+// Initialize SPI1 and the TIM7 delay time base before sending or reading a buffer.
 
 #include "STM32L432KC_SPI.h"
 
 #include "STM32L432KC_GPIO.h"
 #include "STM32L432KC_TIM.h"
 
-#define SPI_SCK_PIN  PB3
-#define SPI_MOSI_PIN PB5
-#define SPI_MISO_PIN PA6
-#define SPI_CE_PIN   PA9
+#include "BoardPins.h"
 
 #define SPI_AF          5u
 #define SPI_CS_DELAY_US 3u
@@ -20,20 +18,9 @@ void initSPI(int br, int cpol, int cpha) {
   gpioEnable(GPIO_PORT_A);
   gpioEnable(GPIO_PORT_B);
 
-  // SCK on PB3, AF5.
-  pinMode(SPI_SCK_PIN, GPIO_ALT);
-  GPIOB->AFR[0] &= ~GPIO_AFRL_AFSEL3_Msk;
-  GPIOB->AFR[0] |= SPI_AF << GPIO_AFRL_AFSEL3_Pos;
-
-  // MOSI on PB5, AF5.
-  pinMode(SPI_MOSI_PIN, GPIO_ALT);
-  GPIOB->AFR[0] &= ~GPIO_AFRL_AFSEL5_Msk;
-  GPIOB->AFR[0] |= SPI_AF << GPIO_AFRL_AFSEL5_Pos;
-
-  // MISO on PA6, AF5.
-  pinMode(SPI_MISO_PIN, GPIO_ALT);
-  GPIOA->AFR[0] &= ~GPIO_AFRL_AFSEL6_Msk;
-  GPIOA->AFR[0] |= SPI_AF << GPIO_AFRL_AFSEL6_Pos;
+  pinAlternateFunction(SPI_SCK_PIN, SPI_AF);
+  pinAlternateFunction(SPI_MOSI_PIN, SPI_AF);
+  pinAlternateFunction(SPI_MISO_PIN, SPI_AF);
 
   // Set active-low chip select idle before switching PA9 to output.
   digitalWrite(SPI_CE_PIN, PIO_HIGH);

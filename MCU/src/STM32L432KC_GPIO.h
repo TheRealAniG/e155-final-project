@@ -86,22 +86,34 @@
 // Function prototypes
 ///////////////////////////////////////////////////////////////////////////////
 
+// Enable the AHB2 clock for port_id (GPIO_PORT_A, B, or C).
 void gpioEnable(int port_id);
 
+// Return the bit index (0 through 15) encoded in gpio_pin.
 int gpioPinOffset(int gpio_pin);
 
+// Return the port ID encoded in gpio_pin.
 int gpioPinToPort(int gpio_pin);
 
+// Return the register block for port, or null for an unknown port.
 GPIO_TypeDef * gpioPortToBase(int port);
 
+// Return the register block for the port encoded in gpio_pin, or null for an unknown port.
 GPIO_TypeDef * gpioPinToBase(int gpio_pin);
 
+// Apply GPIO_PULL_UP, GPIO_PULL_DOWN, or GPIO_FLOATING to pin. Enable its port first.
 void pinResistor(int pin, int setting);
 
+// Select alternate function 0 through 15 on pin after enabling its GPIO port.
+void pinAlternateFunction(int pin, unsigned function);
+
+// Set gpio_pin to the requested GPIO function after enabling its port clock.
 void pinMode(int gpio_pin, int function);
 
+// Return the sampled level of gpio_pin as zero or one.
 int digitalRead(int gpio_pin);
 
+// Set the output latch on gpio_pin to PIO_LOW or PIO_HIGH.
 void digitalWrite(int gpio_pin, int val);
 
 #endif

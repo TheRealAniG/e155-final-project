@@ -28,7 +28,9 @@ void initVehiclePhysics(CarState * car, float startX, float startY, float startH
 
 // Update vehicle position, speed, and heading
 void updateVehiclePhysics(CarState * car, const ControlInputs * inputs, float dt);
+// Advance car by dt seconds using inputs, terrain speed limits, and wall collisions.
 void updateMapPhysics(CarState * car, const ControlInputs * inputs, float dt, const RaceMap * map);
+// Return true when the segment from (x0,y0) to (x1,y1) crosses gate in its allowed direction.
 bool crossedGate(const RaceGate * gate, float x0, float y0, float x1, float y1);
 
 #endif

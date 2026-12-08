@@ -1,7 +1,13 @@
 // STM32L432KC_TIM.c
 // Generate the ADC scan trigger with TIM6 and microsecond delays with TIM7.
+// Initialize each time base before polling TIM6 or requesting a TIM7 delay.
 
 #include "STM32L432KC_TIM.h"
+
+void initDelayTimer(void) {
+  RCC->APB1ENR1 |= RCC_APB1ENR1_TIM7EN;
+  initTIM(TIM7);
+}
 
 void initTIM(TIM_TypeDef * TIMx) {
   // Set prescaler to give 1 us time base

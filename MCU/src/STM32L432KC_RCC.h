@@ -11,7 +11,9 @@
 // Function prototypes
 ///////////////////////////////////////////////////////////////////////////////
 
+// With the reset MSI clock configuration, start the 80 MHz PLL. Skip an active PLL system clock.
 void configurePLL(void);
+// After configureFlash(), select the PLL and refresh SystemCoreClock.
 void configureClock(void);
 
 #endif

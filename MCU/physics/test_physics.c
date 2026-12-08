@@ -1,6 +1,7 @@
 // test_physics.c
 // Check straight-line motion, steering, and sprite pose conversion.
 
+#include "test_physics.h"
 #include "car_physics.h"
 #include <math.h>
 #include <stdio.h>

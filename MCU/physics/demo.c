@@ -1,6 +1,7 @@
 // demo.c
 // Export a scripted three-second drive as 60 Hz sprite poses.
 
+#include "demo.h"
 #include "car_physics.h"
 #include <stdio.h>
 

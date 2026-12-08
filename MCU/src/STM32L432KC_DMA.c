@@ -1,5 +1,6 @@
 // STM32L432KC_DMA.c
 // Stream ADC1 scans into a circular three-channel buffer.
+// Call initDMA before arming ADC1 to receive one halfword per conversion.
 
 #include "STM32L432KC_DMA.h"
 

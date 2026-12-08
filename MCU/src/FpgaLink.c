@@ -15,6 +15,9 @@
 #define FPGA_CMD_MAP_DATA   0x11
 #define FPGA_CMD_MAP_COMMIT 0x12
 
+#define FPGA_CMD_DISPLAY 0x20
+#define FPGA_CMD_SELECT  0x21
+
 #define A6_HEADER_SIZE       6u
 #define A6_CRC_SIZE          2u
 #define MAP_DATA_PREFIX_SIZE 3u
@@ -32,7 +35,7 @@ static void writeU32BE(uint8_t * dest, uint32_t value) {
   writeU16BE(dest + 2, (uint16_t)value);
 }
 
-static uint16_t crc16CcittFalse(const uint8_t * data, size_t length) {
+uint16_t fpgaCrc16(const uint8_t * data, size_t length) {
   uint16_t crc = 0xFFFF;
 
   for (size_t i = 0; i < length; i++) {
@@ -87,41 +90,69 @@ void fpgaSendCarState(int16_t x, int16_t y, int16_t cosQ8, int16_t sinQ8) {
 void fpgaSendMapSelection(uint8_t slot) {
   enum { CRC_OFFSET = A6_HEADER_SIZE + 1 };
   uint8_t packet[CRC_OFFSET + A6_CRC_SIZE];
-  writeA6Header(packet, 0x21, 0, 1);
+  writeA6Header(packet, FPGA_CMD_SELECT, 0, 1);
   packet[A6_HEADER_SIZE] = slot;
-  writeU16BE(packet + CRC_OFFSET, crc16CcittFalse(packet, CRC_OFFSET));
+  writeU16BE(packet + CRC_OFFSET, fpgaCrc16(packet, CRC_OFFSET));
   spiWriteBuffer(packet, sizeof(packet));
 }
+
+// Field offsets within the 48-byte racing display payload.
+enum {
+  HUD_MODE = 0,
+  HUD_MAP_ID = 1,
+  HUD_RUNNING = 2,
+  HUD_NEXT_GATE = 3,
+  HUD_X = 4,
+  HUD_Y = 6,
+  HUD_COS_Q8 = 8,
+  HUD_SIN_Q8 = 10,
+  HUD_ELAPSED_MS = 12,
+  HUD_COMPLETED_LAPS = 16,
+  HUD_LAST_LAP_MS = 18,
+  HUD_BEST_LAP_MS = 22,
+  HUD_SPLIT_GATE = 26,
+  HUD_SPLIT_MS = 27,
+  HUD_EVENT_SEQUENCE = 31,
+  HUD_GHOST_VISIBLE = 33,
+  HUD_GHOST_X = 34,
+  HUD_GHOST_Y = 36,
+  HUD_GHOST_COS = 38,
+  HUD_GHOST_SIN = 40,
+  HUD_AHEAD = 46
+};
 
 void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay * state) {
   enum { DISPLAY_SIZE = 48, CRC_OFFSET = A6_HEADER_SIZE + DISPLAY_SIZE };
   uint8_t packet[CRC_OFFSET + A6_CRC_SIZE] = {0};
   uint8_t * payload = packet + A6_HEADER_SIZE;
 
-  writeA6Header(packet, 0x20, sequence, DISPLAY_SIZE);
-  payload[0] = 2; // RACING
-  payload[1] = state->mapId;
-  payload[2] = state->running;
-  payload[3] = state->nextGate;
-  writeU16BE(payload + 4, (uint16_t)state->x);
-  writeU16BE(payload + 6, (uint16_t)state->y);
-  writeU16BE(payload + 8, (uint16_t)state->cosQ8);
-  writeU16BE(payload + 10, (uint16_t)state->sinQ8);
-  writeU32BE(payload + 12, state->elapsedMs);
-  writeU16BE(payload + 16, state->completedLaps);
-  writeU32BE(payload + 18, state->lastLapMs);
-  writeU32BE(payload + 22, state->bestLapMs);
-  payload[26] = state->splitGate;
-  writeU32BE(payload + 27, state->splitMs);
-  writeU16BE(payload + 31, state->eventSeq);
+  if (state == NULL) {
+    return;
+  }
+  writeA6Header(packet, FPGA_CMD_DISPLAY, sequence, DISPLAY_SIZE);
+  payload[HUD_MODE] = 2; // RACING
+  payload[HUD_MAP_ID] = state->mapId;
+  payload[HUD_RUNNING] = state->running;
+  payload[HUD_NEXT_GATE] = state->nextGate;
+  writeU16BE(payload + HUD_X, (uint16_t)state->x);
+  writeU16BE(payload + HUD_Y, (uint16_t)state->y);
+  writeU16BE(payload + HUD_COS_Q8, (uint16_t)state->cosQ8);
+  writeU16BE(payload + HUD_SIN_Q8, (uint16_t)state->sinQ8);
+  writeU32BE(payload + HUD_ELAPSED_MS, state->elapsedMs);
+  writeU16BE(payload + HUD_COMPLETED_LAPS, state->completedLaps);
+  writeU32BE(payload + HUD_LAST_LAP_MS, state->lastLapMs);
+  writeU32BE(payload + HUD_BEST_LAP_MS, state->bestLapMs);
+  payload[HUD_SPLIT_GATE] = state->splitGate;
+  writeU32BE(payload + HUD_SPLIT_MS, state->splitMs);
+  writeU16BE(payload + HUD_EVENT_SEQUENCE, state->eventSeq);
   // Bytes 33 through 41 carry ghost visibility and pose. Bytes 42 through 45 are reserved.
-  payload[33] = state->ghostVisible;
-  writeU16BE(payload + 34, state->ghostX);
-  writeU16BE(payload + 36, state->ghostY);
-  writeU16BE(payload + 38, (uint16_t)state->ghostCos);
-  writeU16BE(payload + 40, (uint16_t)state->ghostSin);
-  payload[46] = state->ahead; // Sign of the magnitude at offset 27.
-  writeU16BE(packet + CRC_OFFSET, crc16CcittFalse(packet, CRC_OFFSET));
+  payload[HUD_GHOST_VISIBLE] = state->ghostVisible;
+  writeU16BE(payload + HUD_GHOST_X, state->ghostX);
+  writeU16BE(payload + HUD_GHOST_Y, state->ghostY);
+  writeU16BE(payload + HUD_GHOST_COS, (uint16_t)state->ghostCos);
+  writeU16BE(payload + HUD_GHOST_SIN, (uint16_t)state->ghostSin);
+  payload[HUD_AHEAD] = state->ahead; // Sign of the magnitude at offset 27.
+  writeU16BE(packet + CRC_OFFSET, fpgaCrc16(packet, CRC_OFFSET));
   spiWriteBuffer(packet, sizeof(packet));
 }
 
@@ -154,7 +185,7 @@ size_t fpgaBuildMapBeginPacket(uint8_t * packet, size_t capacity, uint16_t seque
   writeU16BE(&payload[10], (uint16_t)map->spawn_cos_q8);
   writeU16BE(&payload[12], (uint16_t)map->spawn_sin_q8);
   writeU16BE(&payload[14], MAP_TILE_COUNT);
-  writeU16BE(&payload[16], crc16CcittFalse(map->tiles, MAP_TILE_COUNT));
+  writeU16BE(&payload[16], fpgaCrc16(map->tiles, MAP_TILE_COUNT));
 
   writeRaceGate(&payload[18], &map->finish);
 
@@ -163,7 +194,7 @@ size_t fpgaBuildMapBeginPacket(uint8_t * packet, size_t capacity, uint16_t seque
     writeRaceGate(&payload[gate_offset], &map->checkpoints[i]);
   }
 
-  writeU16BE(&packet[crc_offset], crc16CcittFalse(packet, crc_offset));
+  writeU16BE(&packet[crc_offset], fpgaCrc16(packet, crc_offset));
 
   return packet_length;
 }
@@ -186,7 +217,7 @@ size_t fpgaBuildMapDataPacket(uint8_t * packet, size_t capacity, uint16_t sequen
   payload[2] = count;
   memcpy(&payload[MAP_DATA_PREFIX_SIZE], tiles, count);
 
-  writeU16BE(&packet[crc_offset], crc16CcittFalse(packet, crc_offset));
+  writeU16BE(&packet[crc_offset], fpgaCrc16(packet, crc_offset));
 
   return packet_length;
 }
@@ -199,7 +230,7 @@ size_t fpgaBuildMapCommitPacket(uint8_t * packet, size_t capacity, uint16_t sequ
   }
 
   writeA6Header(packet, FPGA_CMD_MAP_COMMIT, sequence, 0);
-  writeU16BE(&packet[A6_HEADER_SIZE], crc16CcittFalse(packet, A6_HEADER_SIZE));
+  writeU16BE(&packet[A6_HEADER_SIZE], fpgaCrc16(packet, A6_HEADER_SIZE));
 
   return packet_length;
 }

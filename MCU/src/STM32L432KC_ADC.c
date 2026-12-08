@@ -1,17 +1,18 @@
 // STM32L432KC_ADC.c
 // Configure ADC1 to scan joystick X, joystick Y, and throttle on TIM6 triggers.
+// Call initADC first, then arm DMA and ADC before starting TIM6.
 
 #include "STM32L432KC_ADC.h"
 
-void initADC(void) {
+static void prepareInputs(void) {
   // Enable both GPIO ports before setting the analog pin modes.
-  gpioEnable(GPIO_PORT_A);
-  gpioEnable(GPIO_PORT_B);
+  gpioEnable(ADC_GPIO_PORT_1);
+  gpioEnable(ADC_GPIO_PORT_2);
 
   // Configure analog input pins
-  pinMode(JOYSTICK_X_PIN, GPIO_ANALOG);
-  pinMode(JOYSTICK_Y_PIN, GPIO_ANALOG);
-  pinMode(THROTTLE_PIN, GPIO_ANALOG);
+  pinMode(ADC_FIRST_PIN, GPIO_ANALOG);
+  pinMode(ADC_SECOND_PIN, GPIO_ANALOG);
+  pinMode(ADC_THIRD_PIN, GPIO_ANALOG);
 
   // Enable ADC peripheral clock
   RCC->AHB2ENR |= RCC_AHB2ENR_ADCEN;
@@ -19,11 +20,9 @@ void initADC(void) {
   // Configure ADC clock to HCLK / 4 (20 MHz)
   ADC1_COMMON->CCR &= ~ADC_CCR_CKMODE;
   ADC1_COMMON->CCR |= (0b11 << ADC_CCR_CKMODE_Pos);
+}
 
-  // Enable TIM7 clock and initialize timer
-  RCC->APB1ENR1 |= RCC_APB1ENR1_TIM7EN;
-  initTIM(TIM7);
-
+static void powerUpADC(void) {
   // Exit ADC deep-power-down mode
   ADC1->CR &= ~ADC_CR_DEEPPWD;
 
@@ -55,37 +54,33 @@ void initADC(void) {
   // Wait for ADC to be ready
   while (!(ADC1->ISR & ADC_ISR_ADRDY))
     ;
+}
 
+static void configureScan(void) {
   // Configure ADC for 12-bit resolution
   ADC1->CFGR &= ~ADC_CFGR_RES;
 
-  // Joystick X: PB0, ADC channel 15
-  ADC1->SMPR2 &= ~ADC_SMPR2_SMP15;
-  ADC1->SMPR2 |= (0b110 << ADC_SMPR2_SMP15_Pos);
+  ADC1->SMPR2 &= ~ADC_FIRST_SAMPLE_MASK;
+  ADC1->SMPR2 |= (0b110 << ADC_FIRST_SAMPLE_POS);
 
-  // Joystick Y: PB1, ADC channel 16
-  ADC1->SMPR2 &= ~ADC_SMPR2_SMP16;
-  ADC1->SMPR2 |= (0b110 << ADC_SMPR2_SMP16_Pos);
+  ADC1->SMPR2 &= ~ADC_SECOND_SAMPLE_MASK;
+  ADC1->SMPR2 |= (0b110 << ADC_SECOND_SAMPLE_POS);
 
-  // Throttle: PA5, ADC channel 10
-  ADC1->SMPR2 &= ~ADC_SMPR2_SMP10;
-  ADC1->SMPR2 |= (0b110 << ADC_SMPR2_SMP10_Pos);
+  ADC1->SMPR2 &= ~ADC_THIRD_SAMPLE_MASK;
+  ADC1->SMPR2 |= (0b110 << ADC_THIRD_SAMPLE_POS);
 
   // DMA stores each scan in rank order: joystick X, joystick Y, then throttle.
   ADC1->SQR1 &= ~ADC_SQR1_L;
   ADC1->SQR1 |= (0b0010 << ADC_SQR1_L_Pos);
 
-  // First conversion: Joystick X (channel 15)
   ADC1->SQR1 &= ~ADC_SQR1_SQ1;
-  ADC1->SQR1 |= (JOYSTICK_X_CHANNEL << ADC_SQR1_SQ1_Pos);
+  ADC1->SQR1 |= (ADC_FIRST_CHANNEL << ADC_SQR1_SQ1_Pos);
 
-  // Second conversion: Joystick Y (channel 16)
   ADC1->SQR1 &= ~ADC_SQR1_SQ2;
-  ADC1->SQR1 |= (JOYSTICK_Y_CHANNEL << ADC_SQR1_SQ2_Pos);
+  ADC1->SQR1 |= (ADC_SECOND_CHANNEL << ADC_SQR1_SQ2_Pos);
 
-  // Third conversion: Throttle (PA5, channel 10)
   ADC1->SQR1 &= ~ADC_SQR1_SQ3;
-  ADC1->SQR1 |= (THROTTLE_CHANNEL << ADC_SQR1_SQ3_Pos);
+  ADC1->SQR1 |= (ADC_THIRD_CHANNEL << ADC_SQR1_SQ3_Pos);
 
   // Disable continuous conversion mode
   ADC1->CFGR &= ~ADC_CFGR_CONT;
@@ -103,6 +98,13 @@ void initADC(void) {
 
   // Enable circular DMA request mode
   ADC1->CFGR |= ADC_CFGR_DMACFG;
+}
+
+void initADC(void) {
+  prepareInputs();
+  initDelayTimer();
+  powerUpADC();
+  configureScan();
 }
 
 void startADC(void) {

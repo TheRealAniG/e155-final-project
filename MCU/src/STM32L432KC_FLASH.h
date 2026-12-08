@@ -11,6 +11,7 @@
 // Function prototypes
 ///////////////////////////////////////////////////////////////////////////////
 
+// Enable prefetch and select four wait states before raising the system clock.
 void configureFlash(void);
 
 #endif

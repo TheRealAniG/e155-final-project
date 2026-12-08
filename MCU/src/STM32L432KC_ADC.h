@@ -14,20 +14,14 @@
 // Definitions
 ///////////////////////////////////////////////////////////////////////////////
 
-// Analog input pins
-#define JOYSTICK_X_PIN PB0
-#define JOYSTICK_Y_PIN PB1
-#define THROTTLE_PIN   PA5
-
-#define JOYSTICK_X_CHANNEL 15
-#define JOYSTICK_Y_CHANNEL 16
-#define THROTTLE_CHANNEL   10
+#include "BoardPins.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // Function prototypes
 ///////////////////////////////////////////////////////////////////////////////
 
 // Initialize ADC1 for 12-bit analog-to-digital conversion
+// Configure the board input pins, start TIM7, calibrate ADC1, and enable the scan sequencer.
 void initADC(void);
 
 // Arm ADC1 for timer-triggered conversions

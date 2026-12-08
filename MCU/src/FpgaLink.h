@@ -34,15 +34,20 @@ typedef struct {
 // Function prototypes
 ///////////////////////////////////////////////////////////////////////////////
 
-// Encode and send one A5 car pose.
+// Return the CRC-16/CCITT-FALSE over length bytes at data (initial value 0xFFFF).
+uint16_t fpgaCrc16(const uint8_t * data, size_t length);
+
+// Send pixel coordinates and Q8 cosine/sine as one A5 SPI transaction.
 void fpgaSendCarState(int16_t x, int16_t y, int16_t cosQ8, int16_t sinQ8);
 
 // Zero closes the selector. Slots 1..3 show and highlight that choice.
 void fpgaSendMapSelection(uint8_t slot);
 
+// Send state with its sequence number in one A6 display packet.
 void fpgaSendRaceDisplay(uint16_t sequence, const FpgaRaceDisplay * state);
 
-// The A6 builders return the encoded length, or 0 for invalid input.
+// Each builder writes at most capacity bytes to packet, tags it with sequence,
+// and returns its length or zero on error. BEGIN describes map and its gates.
 size_t fpgaBuildMapBeginPacket(uint8_t * packet, size_t capacity, uint16_t sequence,
                                const RaceMap * map);
 
@@ -51,6 +56,7 @@ size_t fpgaBuildMapBeginPacket(uint8_t * packet, size_t capacity, uint16_t seque
 size_t fpgaBuildMapDataPacket(uint8_t * packet, size_t capacity, uint16_t sequence, uint16_t offset,
                               const uint8_t * tiles, uint8_t count);
 
+// Encode the final command that makes the uploaded map available for display.
 size_t fpgaBuildMapCommitPacket(uint8_t * packet, size_t capacity, uint16_t sequence);
 
 #endif

@@ -67,6 +67,12 @@
       <file file_name="../src/FpgaLink.h" />
       <file file_name="../src/InputProcessing.c" />
       <file file_name="../src/InputProcessing.h" />
+      <file file_name="../src/BoardPins.h" />
+      <file file_name="../src/GameMode.h" />
+      <file file_name="../src/MapTransfer.h" />
+      <file file_name="../src/MapTransfer.c" />
+      <file file_name="../src/RaceGame.h" />
+      <file file_name="../src/RaceGame.c" />
       <file file_name="../src/main.c" />
       <file file_name="../src/main.h" />
       <file file_name="../src/RaceMap.c" />
