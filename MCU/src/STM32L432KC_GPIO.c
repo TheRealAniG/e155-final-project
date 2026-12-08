@@ -3,100 +3,110 @@
 
 #include "STM32L432KC_GPIO.h"
 
+///////////////////////////////////////////////////////////////////////////////
+// GPIO helper functions
+///////////////////////////////////////////////////////////////////////////////
+
 void gpioEnable(int port_id) {
-    switch (port_id) {
+  switch (port_id) {
     case GPIO_PORT_A:
-        RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
-        break;
+      RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
+      break;
     case GPIO_PORT_B:
-        RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN;
-        break;
+      RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN;
+      break;
     case GPIO_PORT_C:
-        RCC->AHB2ENR |= RCC_AHB2ENR_GPIOCEN;
-        break;
-    }
+      RCC->AHB2ENR |= RCC_AHB2ENR_GPIOCEN;
+      break;
+  }
 }
 
-// The low four bits select one of the 16 pins on the port.
+/* Decode the pin number within its port.
+ *    -- gpio_pin: encoded pin ID, e.g. PB3
+ *    -- return: bit position in the port (0 through 15) */
 int gpioPinOffset(int gpio_pin) {
-    return gpio_pin & 0x0F;
+  return gpio_pin & 0x0F;
 }
 
 int gpioPinToPort(int gpio_pin) {
-    // Shift to the right by 4 bits since there are 16 (2^4) pins per port
-    return gpio_pin >> 4;
+  // Shift to the right by 4 bits since there are 16 (2^4) pins per port
+  return gpio_pin >> 4;
 }
 
-GPIO_TypeDef *gpioPortToBase(int port) {
-    GPIO_TypeDef *registers = 0;
-    switch (port) {
+GPIO_TypeDef * gpioPortToBase(int port) {
+  GPIO_TypeDef * registers = 0;
+  switch (port) {
     case GPIO_PORT_A:
-        registers = (GPIO_TypeDef *)GPIOA_BASE;
-        break;
+      registers = (GPIO_TypeDef *)GPIOA_BASE;
+      break;
     case GPIO_PORT_B:
-        registers = (GPIO_TypeDef *)GPIOB_BASE;
-        break;
+      registers = (GPIO_TypeDef *)GPIOB_BASE;
+      break;
     case GPIO_PORT_C:
-        registers = (GPIO_TypeDef *)GPIOC_BASE;
-        break;
-    }
-    return registers;
+      registers = (GPIO_TypeDef *)GPIOC_BASE;
+      break;
+  }
+  return registers;
 }
 
-GPIO_TypeDef *gpioPinToBase(int gpio_pin) {
-    return gpioPortToBase(gpioPinToPort(gpio_pin));
+GPIO_TypeDef * gpioPinToBase(int gpio_pin) {
+  return gpioPortToBase(gpioPinToPort(gpio_pin));
 }
+
+///////////////////////////////////////////////////////////////////////////////
+// Pin configuration and digital I/O
+///////////////////////////////////////////////////////////////////////////////
 
 void pinMode(int gpio_pin, int function) {
-    GPIO_TypeDef *port = gpioPinToBase(gpio_pin);
-    int pin_offset = gpioPinOffset(gpio_pin);
+  GPIO_TypeDef * port = gpioPinToBase(gpio_pin);
+  int pin_offset = gpioPinOffset(gpio_pin);
 
-    switch (function) {
+  switch (function) {
     case GPIO_INPUT:
-        port->MODER &= ~(0b11 << 2 * pin_offset);
-        break;
+      port->MODER &= ~(0b11 << 2 * pin_offset);
+      break;
     case GPIO_OUTPUT:
-        port->MODER |= (0b1 << 2 * pin_offset);
-        port->MODER &= ~(0b1 << (2 * pin_offset + 1));
-        break;
+      port->MODER |= (0b1 << 2 * pin_offset);
+      port->MODER &= ~(0b1 << (2 * pin_offset + 1));
+      break;
     case GPIO_ALT:
-        port->MODER &= ~(0b1 << 2 * pin_offset);
-        port->MODER |= (0b1 << (2 * pin_offset + 1));
-        break;
+      port->MODER &= ~(0b1 << 2 * pin_offset);
+      port->MODER |= (0b1 << (2 * pin_offset + 1));
+      break;
     case GPIO_ANALOG:
-        port->MODER |= (0b11 << 2 * pin_offset);
-        break;
-    }
+      port->MODER |= (0b11 << 2 * pin_offset);
+      break;
+  }
 }
 
 int digitalRead(int gpio_pin) {
-    GPIO_TypeDef *port = gpioPinToBase(gpio_pin);
-    int pin_offset = gpioPinOffset(gpio_pin);
+  GPIO_TypeDef * port = gpioPinToBase(gpio_pin);
+  int pin_offset = gpioPinOffset(gpio_pin);
 
-    return ((port->IDR) >> pin_offset) & 1;
+  return ((port->IDR) >> pin_offset) & 1;
 }
 
 void digitalWrite(int gpio_pin, int val) {
-    GPIO_TypeDef *port = gpioPinToBase(gpio_pin);
-    int pin_offset = gpioPinOffset(gpio_pin);
+  GPIO_TypeDef * port = gpioPinToBase(gpio_pin);
+  int pin_offset = gpioPinOffset(gpio_pin);
 
-    if (val == 1) {
-        port->ODR |= (1 << pin_offset);
-    } else if (val == 0) {
-        port->ODR &= ~(1 << pin_offset);
-    }
+  if (val == 1) {
+    port->ODR |= (1 << pin_offset);
+  } else if (val == 0) {
+    port->ODR &= ~(1 << pin_offset);
+  }
 }
 
 void pinResistor(int pin, int setting) {
-    GPIO_TypeDef *port = gpioPinToBase(pin);
-    int pin_offset = gpioPinOffset(pin);
+  GPIO_TypeDef * port = gpioPinToBase(pin);
+  int pin_offset = gpioPinOffset(pin);
 
-    // Clear the existing pull-up/pull-down configuration
-    port->PUPDR &= ~(0b11 << (2 * pin_offset));
+  // Clear the existing pull-up/pull-down configuration
+  port->PUPDR &= ~(0b11 << (2 * pin_offset));
 
-    if (setting == GPIO_PULL_UP) {
-        port->PUPDR |= (0b01 << (2 * pin_offset));
-    } else if (setting == GPIO_PULL_DOWN) {
-        port->PUPDR |= (0b10 << (2 * pin_offset));
-    }
+  if (setting == GPIO_PULL_UP) {
+    port->PUPDR |= (0b01 << (2 * pin_offset));
+  } else if (setting == GPIO_PULL_DOWN) {
+    port->PUPDR |= (0b10 << (2 * pin_offset));
+  }
 }
