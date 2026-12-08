@@ -14,7 +14,7 @@ ldc_set_location -site {19} [get_ports {vga_red[1]}]
 ldc_set_location -site {47} [get_ports {vga_red[2]}]
 ldc_set_location -site {48} [get_ports {vga_red[3]}]
 ldc_set_location -site {46} [get_ports vga_vsync]
-ldc_set_location -site {34} [get_ports reset_n]
+# SW5 uses the dedicated configuration reset. SW0 (P34) is unused.
 ldc_set_location -site {4} [get_ports vga_hsync]
 # E155 v4 carrier: all four SPI signals use onboard SW7 bridges.
 # Switch 2: PA9 CS -> P25. Switch 8: PB3 SCK -> P21.

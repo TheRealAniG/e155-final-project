@@ -1,5 +1,5 @@
 // 3x5 glyphs at 2x scale. Four registered pixel stages align with race_scene.
-// Infield rows: "LAP xxx.xx" and "C1 -xxx.xx" (F at the finish).
+// The same glyph lookup draws the title, map selector, lap/split and LAST/BEST.
 module race_time_hud (
     input logic clk, enable, demo_title, split_visible, ahead,
     input logic menu_pixel,

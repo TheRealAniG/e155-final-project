@@ -8,7 +8,7 @@ module fpga_top #(
     parameter MAP_FILE = "../assets/maps/rectangle.mem",
     parameter UPLOAD_PALETTE = "../assets/maps/palette_v1.mem"
 ) (
-    input  logic reset_n, clk_12m,
+    input  logic clk_12m,
     input  logic spi_sck, spi_mosi, spi_cs_n,
     output wire spi_miso,
     output logic [RGB_BITS-1:0] vga_red, vga_green, vga_blue,
@@ -50,7 +50,15 @@ module fpga_top #(
     wire [12:0] uploaded_address;
     wire uploaded_overlay_ready;
     logic uploaded_mode, uploaded_blank;
-    wire [719:0] display_metadata = uploaded_metadata;
+    // The MAP_BEGIN header carries 16-bit spawn fields; renderers use
+    // signed 11-bit coordinates and signed 10-bit Q8 direction components.
+    wire signed [10:0] spawn_x = uploaded_metadata[666:656];
+    wire signed [10:0] spawn_y = uploaded_metadata[650:640];
+    wire signed [9:0] spawn_cos = uploaded_metadata[633:624];
+    wire signed [9:0] spawn_sin = uploaded_metadata[617:608];
+    wire signed [10:0] player_x, player_y;
+    wire signed [9:0] player_cos, player_sin;
+    assign {player_x, player_y, player_cos, player_sin} = display_pose;
     // The selector uses the autonomous circuit even if a race map is resident.
     wire menu_active = menu_slot != 0;
     wire show_uploaded = uploaded_mode && !menu_active;
@@ -87,17 +95,10 @@ module fpga_top #(
     logic pll_locked;
     assign pll_lock_debug = pll_locked;
 
-    //HSOSC #(.CLKHF_DIV("0b01")) i_HSOSC (
-        //.CLKHFPU(1'b1),
-        //.CLKHFEN(1'b1),
-        //.CLKHF(clk_pix)
-    //);
-
-    // Existing pixel_pll IP: 12 MHz in, 24 MHz out, SIMPLE feedback,
-    // one output, and Enable Lock Port checked. Leave clock settings intact.
+    // Global pixel clock from the external 12 MHz reference.
     pixel_pll i_PIXEL_PLL (
         .ref_clk_i(clk_12m),
-        .rst_n_i(reset_n),
+        .rst_n_i(1'b1), // SW5 reconfigures the device via the dedicated reset pin.
         .lock_o(pll_locked),
         .outcore_o(),
         .outglobal_o(clk_pix)
@@ -106,8 +107,7 @@ module fpga_top #(
     //Reset synchronizer
     reset_sync i_RESET_SYNC (
         .clk(clk_pix),
-        .reset_n(reset_n && pll_locked),
-        //.reset_n(reset_n),
+        .reset_n(pll_locked),
         .reset_sync_n(reset_pix_n)
     );
 
@@ -129,26 +129,10 @@ module fpga_top #(
         .reset_n(reset_pix_n),
         .vblank_tick(vblank_tick),
         .car_center_x(demo_x),
-        .car_center_y(demo_y)
+        .car_center_y(demo_y), .cos_q8(demo_cos), .sin_q8(demo_sin)
     );
 
-    //Heading follows the clockwise rectangular demo path
-    always_comb begin
-        demo_cos = 10'sd256;
-        demo_sin = 10'sd0;
-        if (demo_x == 544 && demo_y < 384) begin
-            demo_cos = 10'sd0;
-            demo_sin = 10'sd256;
-        end else if (demo_y == 384 && demo_x > 96) begin
-            demo_cos = -10'sd256;
-            demo_sin = 10'sd0;
-        end else if (demo_x == 96 && demo_y > 96) begin
-            demo_cos = 10'sd0;
-            demo_sin = -10'sd256;
-        end
-    end
-
-    spi_game_receiver i_SPI_POSE (
+    spi_game_receiver i_SPI_RECEIVER (
         .clk(clk_pix), .reset_n(reset_pix_n),
         .spi_sck(spi_sck), .spi_mosi(spi_mosi), .spi_cs_n(spi_cs_n),
         .packet_error(), .spi_miso(spi_miso),
@@ -189,10 +173,10 @@ module fpga_top #(
         .split_gate(split_gate), .split_visible(split_visible), .ahead(split_ahead),
         .opaque(hud_opaque), .rgb(hud_rgb)
     );
-    assign car_center_x = show_uploaded ? display_metadata[666:656] : demo_x;
-    assign car_center_y = show_uploaded ? display_metadata[650:640] : demo_y;
-    assign cos_q8 = show_uploaded ? display_metadata[633:624] : demo_cos;
-    assign sin_q8 = show_uploaded ? display_metadata[617:608] : demo_sin;
+    assign car_center_x = show_uploaded ? spawn_x : demo_x;
+    assign car_center_y = show_uploaded ? spawn_y : demo_y;
+    assign cos_q8 = show_uploaded ? spawn_cos : demo_cos;
+    assign sin_q8 = show_uploaded ? spawn_sin : demo_sin;
 
     //Track, car, finish line, and checkpoint arches
     race_scene #(
@@ -204,16 +188,16 @@ module fpga_top #(
         .visible(visible),
         .sx(sx),
         .sy(sy),
-        .car_center_x(show_race_state ? display_pose[41:31] : car_center_x),
-        .car_center_y(show_race_state ? display_pose[30:20] : car_center_y),
+        .car_center_x(show_race_state ? player_x : car_center_x),
+        .car_center_y(show_race_state ? player_y : car_center_y),
         .ghost_visible(show_race_state && ghost_visible), .ghost_x(ghost_x), .ghost_y(ghost_y),
         .ghost_cos(ghost_cos), .ghost_sin(ghost_sin),
-        .cos_q8(show_race_state ? display_pose[19:10] : cos_q8),
-        .sin_q8(show_race_state ? display_pose[9:0] : sin_q8),
+        .cos_q8(show_race_state ? player_cos : cos_q8),
+        .sin_q8(show_race_state ? player_sin : sin_q8),
         .uploaded_mode(show_uploaded), .uploaded_blank(blank_scene),
         .reset_n(reset_pix_n), .uploaded_metadata_load(command_complete && last_map_cmd == 8'h10),
         .uploaded_overlay_ready(uploaded_overlay_ready),
-        .uploaded_tile(uploaded_tile), .uploaded_metadata(display_metadata),
+        .uploaded_tile(uploaded_tile), .uploaded_metadata(uploaded_metadata),
         .uploaded_address(uploaded_address),
         .rgb(rgb)
     );
