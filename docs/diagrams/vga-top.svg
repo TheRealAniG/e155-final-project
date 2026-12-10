@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="734" viewBox="0 0 1460 734" role="img" aria-labelledby="title desc">
+<title id="title">Digikart VGA top level</title>
+<desc id="desc">Pixel timing drives the scene and HUD. SPI and demo state supply their content. A four-clock delay aligns sync to the rendered pixel before the common VGA output register.</desc>
+<defs><marker id="arrow" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8" fill="none" stroke="#171717"/></marker></defs>
+<style>text{font:16px Arial,sans-serif;fill:#171717}.title{font-size:28px;font-weight:bold}.sub{font-size:17px}.mod{font: bold 18px Consolas,monospace}.sig{font:14px Consolas,monospace}.box,.wire{fill:none;stroke:#171717;stroke-width:1.6}</style>
+<rect width="1460" height="734" fill="white"/>
+<text x="26" y="42" class="title">Digikart   /   VGA top level</text>
+<text x="27" y="69" class="sub">fpga_top   ·   iCE40UP5K   ·   640 × 480 active pixels</text>
+<rect class="box" x="42" y="117" width="185" height="75"/>
+<text x="55" y="144" class="mod">pixel_pll</text>
+<text x="55" y="168" class="label">12 MHz → 24 MHz</text>
+<text x="48" y="106" class="sig">clk_12m</text>
+<path class="wire" d="M33 100H26V152H42" marker-end="url(#arrow)"/>
+<path class="wire" d="M227 150H397" marker-end="url(#arrow)"/>
+<text x="249" y="141" class="sig">clk_pix</text>
+<rect class="box" x="397" y="113" width="260" height="102"/>
+<text x="410" y="140" class="mod">vga_timing</text>
+<text x="410" y="164" class="label">800 × 525 clocks per frame</text>
+<text x="410" y="184" class="label">57.14 Hz nominal refresh</text>
+<rect class="box" x="42" y="235" width="185" height="79"/>
+<text x="55" y="262" class="mod">reset_sync</text>
+<text x="55" y="286" class="label">Lock releases reset</text>
+<path class="wire" d="M143 192V235" marker-end="url(#arrow)"/>
+<text x="153" y="220" class="sig">pll_locked</text>
+<text x="43" y="338" class="sig">reset_pix_n to pixel logic</text>
+<text x="43" y="358" class="sig">Raw lock → pll_lock_debug</text>
+<rect class="box" x="862" y="115" width="244" height="82"/>
+<text x="875" y="142" class="mod">Sync delay</text>
+<text x="875" y="166" class="label">4 stages on clk_pix</text>
+<path class="wire" d="M657 151H862" marker-end="url(#arrow)"/>
+<text x="690" y="139" class="sig">hsync, vsync</text>
+<path class="wire" d="M1106 154H1170V372H1202" marker-end="url(#arrow)"/>
+<text x="1179" y="268" class="sig">H/V</text>
+<path class="wire" d="M530 215V329H724V353H793" marker-end="url(#arrow)"/>
+<text x="542" y="316" class="sig">sx, sy [10:0], visible</text>
+<circle cx="724" cy="329" r="3" fill="#171717"/>
+<path class="wire" d="M724 329V548H793" marker-end="url(#arrow)"/>
+<rect class="box" x="793" y="327" width="251" height="106"/>
+<text x="806" y="354" class="mod">race_scene</text>
+<text x="806" y="378" class="label">Track, arches, player, ghost</text>
+<text x="806" y="398" class="label">Four pixel-clock stages</text>
+<rect class="box" x="793" y="514" width="251" height="96"/>
+<text x="806" y="541" class="mod">race_time_hud</text>
+<text x="806" y="565" class="label">Title, selector, lap and split</text>
+<text x="806" y="585" class="label">Render at raster coordinates</text>
+<rect class="box" x="42" y="401" width="213" height="119"/>
+<text x="55" y="428" class="mod">spi_game_receiver</text>
+<text x="55" y="452" class="label">Mode 0 · A6 commands</text>
+<text x="55" y="472" class="label">MOSI, SCK, CS_n in</text>
+<text x="55" y="492" class="label">MISO returns A7 status</text>
+<path class="wire" d="M255 459H386" marker-end="url(#arrow)"/>
+<text x="263" y="442" class="sig">command +</text>
+<text x="263" y="482" class="sig">payload[7:0]</text>
+<rect class="box" x="386" y="386" width="268" height="217"/>
+<text x="399" y="413" class="mod">Display state</text>
+<text x="399" y="437" class="label">map_upload_controller</text>
+<text x="399" y="457" class="label">  Tile RAM and gate metadata</text>
+<text x="399" y="477" class="label">race_time_state</text>
+<text x="399" y="497" class="label">  Player, ghost and HUD fields</text>
+<text x="399" y="517" class="label">Menu and mode registers</text>
+<text x="399" y="537" class="label">  Select demo, spawn or live pose</text>
+<rect class="box" x="42" y="568" width="213" height="82"/>
+<text x="55" y="595" class="mod">demo_motion</text>
+<text x="55" y="619" class="label">Advance on vblank_tick</text>
+<path class="wire" d="M255 610H313V564H386" marker-end="url(#arrow)"/>
+<text x="264" y="632" class="sig">demo pose</text>
+<path class="wire" d="M654 412H793" marker-end="url(#arrow)"/>
+<text x="658" y="401" class="sig">pose, tiles, gates</text>
+<path class="wire" d="M654 577H793" marker-end="url(#arrow)"/>
+<text x="658" y="599" class="sig">menu, lap, split</text>
+<rect class="box" x="1202" y="344" width="210" height="165"/>
+<text x="1215" y="371" class="mod">VGA output</text>
+<text x="1215" y="395" class="label">HUD if hud_opaque,</text>
+<text x="1215" y="415" class="label">else scene RGB.</text>
+<text x="1215" y="435" class="label">Keep bits [7:4] of</text>
+<text x="1215" y="455" class="label">each color channel.</text>
+<text x="1215" y="475" class="label">Register color and sync.</text>
+<path class="wire" d="M1044 403H1202" marker-end="url(#arrow)"/>
+<text x="1058" y="393" class="sig">rgb[23:0]</text>
+<path class="wire" d="M1044 552H1127V477H1202" marker-end="url(#arrow)"/>
+<text x="1055" y="581" class="sig">hud_rgb[23:0], hud_opaque</text>
+<path class="wire" d="M1310 509V633" marker-end="url(#arrow)"/>
+<text x="1171" y="661" class="sig">vga_red/green/blue [3:0] → DAC</text>
+<text x="1171" y="683" class="sig">vga_hsync, vga_vsync → monitor</text>
+<text x="35" y="706" class="sub">Frame boundary: vblank_tick advances demo motion and publishes menu, map and live display state.</text>
+</svg>

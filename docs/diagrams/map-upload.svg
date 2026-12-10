@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="558" viewBox="0 0 1100 558" role="img" aria-labelledby="title desc">
+<title id="title">Map upload  /  From SPI command to visible course</title><desc id="desc">The MCU sends a whole-map CRC and chunks with individual CRCs. The FPGA validates packets, writes tile RAM, verifies by reading it back and acknowledges READY at vertical blank.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8" fill="none" stroke="#171717"/></marker></defs>
+<style>.box,.wire{fill:none;stroke:#171717;stroke-width:1.7}.label,.block,.head,.sig{fill:#181818;font-family:Arial,sans-serif}.label{font-size:16px}.sig{font:15px Consolas,monospace}.block{font-size:21px;font-weight:bold}.head{font-size:27px;font-weight:bold}</style>
+<rect width="100%" height="100%" fill="white"/>
+<text x="26" y="40" class="head" text-anchor="start">Map upload  /  From SPI command to visible course</text>
+<rect x="26" y="83" width="235" height="234" class="box"/>
+<text x="42" y="114" class="block" text-anchor="start">STM32 · MapTransfer</text>
+<text x="42" y="141" class="label" text-anchor="start">BEGIN: metadata and CRC</text>
+<text x="42" y="162" class="label" text-anchor="start">of all 4,800 tile bytes</text>
+<text x="42" y="183" class="label" text-anchor="start">DATA: offset + ≤128 tiles</text>
+<text x="42" y="204" class="label" text-anchor="start">COMMIT: request readback</text>
+<text x="42" y="225" class="label" text-anchor="start"></text>
+<text x="42" y="246" class="label" text-anchor="start">Poll A7 before advancing.</text>
+<rect x="425" y="83" width="255" height="147" class="box"/>
+<text x="441" y="114" class="block" text-anchor="start">spi_game_receiver</text>
+<text x="441" y="141" class="label" text-anchor="start">Check A6 header, length</text>
+<text x="441" y="162" class="label" text-anchor="start">and CRC-16. Publish only</text>
+<text x="441" y="183" class="label" text-anchor="start">a validated command.</text>
+<rect x="425" y="345" width="255" height="153" class="box"/>
+<text x="441" y="376" class="block" text-anchor="start">SPI status snapshot</text>
+<text x="441" y="403" class="label" text-anchor="start">Return last accepted map</text>
+<text x="441" y="424" class="label" text-anchor="start">command, sequence, offset,</text>
+<text x="441" y="445" class="label" text-anchor="start">state and error with CRC-16.</text>
+<rect x="840" y="83" width="234" height="167" class="box"/>
+<text x="856" y="114" class="block" text-anchor="start">Map controller</text>
+<text x="856" y="141" class="label" text-anchor="start">Check order and offset.</text>
+<text x="856" y="162" class="label" text-anchor="start">Write each DATA chunk.</text>
+<text x="856" y="183" class="label" text-anchor="start">At COMMIT, scan RAM</text>
+<text x="856" y="204" class="label" text-anchor="start">and compare tile CRC.</text>
+<rect x="847" y="349" width="222" height="121" class="box"/>
+<text x="863" y="380" class="block" text-anchor="start">Tile SPRAM</text>
+<text x="863" y="407" class="label" text-anchor="start">4,800 × 8-bit tiles</text>
+<text x="863" y="428" class="label" text-anchor="start">Shared read port for</text>
+<text x="863" y="449" class="label" text-anchor="start">verification and display.</text>
+<path d="M261 148H425" class="wire" marker-end="url(#tip)"/>
+<text x="271" y="136" class="sig" text-anchor="start">A6 + payload</text>
+<path d="M680 148H840" class="wire" marker-end="url(#tip)"/>
+<text x="693" y="116" class="sig" text-anchor="start">valid, code[7:0]</text>
+<text x="693" y="137" class="sig" text-anchor="start">payload[7:0]</text>
+<path d="M888 250V349" class="wire" marker-end="url(#tip)"/>
+<text x="818" y="279" class="sig" text-anchor="start">wr_data[7:0]</text>
+<path d="M1033 349V250" class="wire" marker-end="url(#tip)"/>
+<text x="1058" y="325" class="sig" text-anchor="end">rd_data[7:0]</text>
+<path d="M840 201H764V407H680" class="wire" marker-end="url(#tip)"/>
+<text x="698" y="430" class="sig" text-anchor="start">ACK fields</text>
+<path d="M425 417H144V317" class="wire" marker-end="url(#tip)"/>
+<text x="172" y="401" class="sig" text-anchor="start">A7 reply · 30 B + 2 B CRC</text>
+<text x="26" y="532" class="label" text-anchor="start">A matching readback CRC permits READY at vertical blank. A mismatch reports error 7 and leaves the map unavailable.</text>
+</svg>
