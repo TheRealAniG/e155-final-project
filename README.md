@@ -21,11 +21,17 @@ The [project portfolio repository](https://github.com/TheRealAniG/E155-Project-P
 
 ## Hardware and architecture
 
+![DigiKart system block diagram showing the player controls, MCU, 2.5 MHz SPI link, FPGA, resistor DAC, and VGA monitor](docs/diagrams/system-block-diagram.webp)
+
 - **Controls and MCU.** The E155 development board hosts the STM32L432KC and the UPduino FPGA. The MCU uses a timer-triggered 12-bit ADC scan and DMA to sample both joystick axes and the throttle at 1 kHz. It reads the brake button over GPIO and updates vehicle motion, terrain speed limits, wall collisions, checkpoint timing, and ghost replay at a nominal 1 kHz. [Analog and SPI pin assignments](MCU/src/BoardPins.h) · [Game loop and button pins](MCU/src/RaceGame.c)
 - **MCU–FPGA link.** The MCU uses 2.5 MHz SPI in Mode 0. It sends the selected track as an 80 × 60 grid of 8 × 8-pixel tiles, along with gate and spawn data. The FPGA validates A6 commands with CRC-16, reports map upload status over A7, and checks the stored 4,800 tile bytes before publishing the map during vertical blank. During a race, the MCU sends 48-byte display snapshots roughly every 16 ms with car and ghost poses, timing, and splits. [Map upload sequence](docs/diagrams/map-upload.svg) · [MCU packet encoder](MCU/src/FpgaLink.c)
 - **FPGA and VGA.** The FPGA renders the animated title screen, track selector, course, rotated car and ghost sprites, and HUD. A PLL generates the 24 MHz pixel clock. The FPGA aligns horizontal and vertical sync with the pixel pipeline and sends four bits per color through an external resistor DAC to the VGA monitor. [FPGA pin constraints](FPGA/radiant/prototype.pdc) · [Sprite pipeline](docs/diagrams/sprite-pipeline.svg)
 
 ![FPGA top-level block diagram showing VGA timing, scene and HUD rendering, sync alignment, and registered VGA outputs](docs/diagrams/vga-top.svg)
+
+### Hardware schematic
+
+![DigiKart hardware schematic for the joystick, thumb throttle, and VGA output circuitry](docs/diagrams/hardware-schematic.webp)
 
 ## Build and run on hardware
 
