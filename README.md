@@ -38,18 +38,3 @@ The [project portfolio repository](https://github.com/TheRealAniG/E155-Project-P
 1. Open [the SEGGER Embedded Studio project](MCU/segger_project/final_project_mcu.emProject) to build the MCU firmware. The default build includes the track selector, lap timing, and ghost replay.
 2. Open [the Lattice Radiant project](FPGA/radiant/prototype.rdf) to build the UPduino bitstream. The synthesis top is [`fpga_top`](FPGA/rtl/fpga_top.sv).
 3. Program the FPGA and flash the STM32. With the controls and VGA monitor connected, reset the MCU after the FPGA is configured. The title screen should appear with the three tracks available for selection.
-
-## Source and verification
-
-| Location | What it contains |
-| --- | --- |
-| [`MCU/src/`](MCU/src) | C firmware. [`main.c`](MCU/src/main.c) initializes the board, [`RaceGame.c`](MCU/src/RaceGame.c) runs the menu and race loop, [`RaceMap.c`](MCU/src/RaceMap.c) defines the three courses, [`VehiclePhysics.c`](MCU/src/VehiclePhysics.c) updates the car, and [`GhostLap.c`](MCU/src/GhostLap.c) records and replays the best lap. |
-| [`FPGA/rtl/`](FPGA/rtl) | SystemVerilog for SPI reception, map storage, VGA timing, and pixel rendering. Start with [`fpga_top.sv`](FPGA/rtl/fpga_top.sv), [`race_scene.sv`](FPGA/rtl/race_scene.sv), and [`race_time_hud.sv`](FPGA/rtl/race_time_hud.sv). |
-| [`FPGA/assets/`](FPGA/assets) | Assets used by the FPGA display. |
-| [`FPGA/tb/`](FPGA/tb) | FPGA testbenches for SPI, map readback and retry, overlay bounds, and the integrated race display. |
-
-To run the FPGA regression suite from the repository root in PowerShell, use the [Questa regression runner](FPGA/tb/test_spi.ps1). Pass `-Qrun` with the local path to `qrun.exe` if Questa is installed outside the script’s default Radiant directory.
-
-```powershell
-.\FPGA\tb\test_spi.ps1
-```
